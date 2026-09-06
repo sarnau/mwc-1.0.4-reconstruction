@@ -1,0 +1,169 @@
+SUPERSEDED -- read cc3tab.h instead.
+
+This file is a raw DATA dump made before the indexing code had been read, and
+two of its tables are wrong:
+
+  * "CC3 TYPE NAMES @0x004008 / STORAGE-CLASS NAMES @0x004060" are one table
+    based at 0x004004 with 40 entries, and the type codes are ONE-BASED.
+    Both index sites in dbtread (0x0006F6, 0x000812) compute 0x004004+code*4.
+    Every type code below is therefore off by one.
+  * "CC3 NODE / RECORD TYPE NAMES @0x003DC2" does not exist.  0x003DC2 is
+    0x003D8E + 13*4 = &tagname[13]; the seven "entries" are the names of
+    record tags 13..19.
+
+The remaining tables (0x004884, 0x004A98, 0x004C34, 0x004D14, 0x004DC8) are
+correct, and cc3tab.h adds four that are missing here: the 137-entry 68000
+instruction table at 0x004230, the leaf-node names at 0x004A48, the NULL
+section-exit table at 0x00489C, and the two all-NULL operator ranges at
+0x004C9C and 0x004CC4.
+
+--------------------------------------------------------------------------
+CC3 NODE / RECORD TYPE NAMES  @0x003DC2  7 entries x 4 bytes (char *[])
+   [ 0] 0x003DC2 'line number'
+   [ 1] 0x003DC6 'return expression'
+   [ 2] 0x003DCA 'effect expression'
+   [ 3] 0x003DCE 'switch expression'
+   [ 4] 0x003DD2 'switch body'
+   [ 5] 0x003DD6 'initialization expression'
+   [ 6] 0x003DDA 'initialize absolute block'
+
+CC3 TYPE NAMES  @0x004008  17 entries x 4 bytes (char *[])
+   [ 0] 0x004008 'char'
+   [ 1] 0x00400C 'uchar'
+   [ 2] 0x004010 'short'
+   [ 3] 0x004014 'ushort'
+   [ 4] 0x004018 'int'
+   [ 5] 0x00401C 'uint'
+   [ 6] 0x004020 'long'
+   [ 7] 0x004024 'ulong'
+   [ 8] 0x004028 'float'
+   [ 9] 0x00402C 'double'
+   [10] 0x004030 'void'
+   [11] 0x004034 'struct'
+   [12] 0x004038 'union'
+   [13] 0x00403C 'enum'
+   [14] 0x004040 'ptr'
+   [15] 0x004044 'func'
+   [16] 0x004048 'array'
+
+CC3 STORAGE-CLASS NAMES  @0x004060  6 entries x 4 bytes (char *[])
+   [ 0] 0x004060 'extern'
+   [ 1] 0x004064 'typedef'
+   [ 2] 0x004068 'struct'
+   [ 3] 0x00406C 'union'
+   [ 4] 0x004070 'enum'
+   [ 5] 0x004074 'source file'
+
+CC3 SECTION DIRECTIVES  @0x004884  6 entries x 4 bytes (char *[])
+   [ 0] 0x004884 '.shri'
+   [ 1] 0x004888 '.link'
+   [ 2] 0x00488C '.shrd'
+   [ 3] 0x004890 '.strn'
+   [ 4] 0x004894 '.prvd'
+   [ 5] 0x004898 '.bssd'
+
+CC3 OPERATOR NAMES  @0x004A98  48 entries x 4 bytes (char *[])
+   [ 0] 0x004A98 '+'
+   [ 1] 0x004A9C '-'
+   [ 2] 0x004AA0 '*'
+   [ 3] 0x004AA4 '/'
+   [ 4] 0x004AA8 '%'
+   [ 5] 0x004AAC '&'
+   [ 6] 0x004AB0 '|'
+   [ 7] 0x004AB4 '^'
+   [ 8] 0x004AB8 '<<'
+   [ 9] 0x004ABC '>>'
+   [10] 0x004AC0 '+='
+   [11] 0x004AC4 '-='
+   [12] 0x004AC8 '*='
+   [13] 0x004ACC '/='
+   [14] 0x004AD0 '%='
+   [15] 0x004AD4 '&='
+   [16] 0x004AD8 '|='
+   [17] 0x004ADC '^='
+   [18] 0x004AE0 '<<='
+   [19] 0x004AE4 '>>='
+   [20] 0x004AE8 '=='
+   [21] 0x004AEC '!='
+   [22] 0x004AF0 '>'
+   [23] 0x004AF4 '>='
+   [24] 0x004AF8 '<='
+   [25] 0x004AFC '<'
+   [26] 0x004B00 '+>'
+   [27] 0x004B04 '+>='
+   [28] 0x004B08 '+<='
+   [29] 0x004B0C '+<'
+   [30] 0x004B10 '*@'
+   [31] 0x004B14 '&@'
+   [32] 0x004B18 '-@'
+   [33] 0x004B1C '~@'
+   [34] 0x004B20 '!@'
+   [35] 0x004B24 '?'
+   [36] 0x004B28 ':'
+   [37] 0x004B2C '++@'
+   [38] 0x004B30 '--@'
+   [39] 0x004B34 '@++'
+   [40] 0x004B38 '@--'
+   [41] 0x004B3C ','
+   [42] 0x004B40 'Call'
+   [43] 0x004B44 '&&'
+   [44] 0x004B48 '||'
+   [45] 0x004B4C 'Cast'
+   [46] 0x004B50 'Conversion'
+   [47] 0x004B54 'Field'
+
+CC3 SEGMENT NAMES  @0x004C34  11 entries x 4 bytes (char *[])
+   [ 0] 0x004C34 'code'
+   [ 1] 0x004C38 'link'
+   [ 2] 0x004C3C 'pure'
+   [ 3] 0x004C40 'string'
+   [ 4] 0x004C44 'data'
+   [ 5] 0x004C48 'bss'
+   [ 6] 0x004C4C 'any'
+   [ 7] 0x004C50 'stack'
+   [ 8] 0x004C54 'alien'
+   [ 9] 0x004C58 'debug'
+   [10] 0x004C5C 'symbol'
+
+CC3 REGISTER NAMES  @0x004D14  24 entries x 4 bytes (char *[])
+   [ 0] 0x004D14 'a7'
+   [ 1] 0x004D18 'a6'
+   [ 2] 0x004D1C 'a5'
+   [ 3] 0x004D20 'a4'
+   [ 4] 0x004D24 'a3'
+   [ 5] 0x004D28 'a2'
+   [ 6] 0x004D2C 'a1'
+   [ 7] 0x004D30 'a0'
+   [ 8] 0x004D34 'd7'
+   [ 9] 0x004D38 'd6'
+   [10] 0x004D3C 'd5'
+   [11] 0x004D40 'd4'
+   [12] 0x004D44 'd3'
+   [13] 0x004D48 'd2'
+   [14] 0x004D4C 'd1'
+   [15] 0x004D50 'd0'
+   [16] 0x004D54 'fpac'
+   [17] 0x004D58 'None'
+   [18] 0x004D5C 'Anyr'
+   [19] 0x004D60 'Anyl'
+   [20] 0x004D64 'Pair'
+   [21] 0x004D68 'Temp'
+   [22] 0x004D6C 'Lo'
+   [23] 0x004D70 'Hi'
+
+CC3 OPERAND SIZE/KIND CODES  @0x004DC8  14 entries x 4 bytes (char *[])
+   [ 0] 0x004DC8 'S8'
+   [ 1] 0x004DCC 'U8'
+   [ 2] 0x004DD0 'S16'
+   [ 3] 0x004DD4 'U16'
+   [ 4] 0x004DD8 'S32'
+   [ 5] 0x004DDC 'U32'
+   [ 6] 0x004DE0 'F32'
+   [ 7] 0x004DE4 'F64'
+   [ 8] 0x004DE8 'Ptr'
+   [ 9] 0x004DEC 'Blk'
+   [10] 0x004DF0 'Fld8'
+   [11] 0x004DF4 'Fld16'
+   [12] 0x004DF8 'Fld32'
+   [13] 0x004DFC 'Ptb'
+

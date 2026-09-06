@@ -1,0 +1,304 @@
+CC2 jump tables
+===============
+
+CORRECTION.  An earlier version of this file described a single
+150-entry table at 0x006ECC covering 'opcodes -1..148'.  That was
+wrong: it came from scanning DATA for consecutive TEXT addresses,
+which silently ran eight adjacent tables together.  The tables below
+were instead read off the eight dispatch sites themselves -- the
+'adda.l #base,a0 / movea.l (a0),a0 / jmp (a0)' idiom -- taking the
+entry count from the cmpi.w bound that guards each one.
+
+cc2's record opcode space is therefore -1..27, not -1..148.
+
+----------------------------------------------------------------------
+table @0x006ECC   22 entries
+  dispatch at 0x00066E  index = node[8] - 2      (node types 2..23)
+  catch-all handlers: 0x0007B6 (x14), 0x0006BA (x3)
+
+    [ 0] node      2 -> 0x0006BA (catch-all)
+    [ 1] node      3 -> 0x0007B6 (catch-all)
+    [ 2] node      4 -> 0x0007B6 (catch-all)
+    [ 3] node      5 -> 0x0007B6 (catch-all)
+    [ 4] node      6 -> 0x0006BA (catch-all)
+    [ 5] node      7 -> 0x0007B6 (catch-all)
+    [ 6] node      8 -> 0x0007B6 (catch-all)
+    [ 7] node      9 -> 0x00067C
+    [ 8] node     10 -> 0x0007B6 (catch-all)
+    [ 9] node     11 -> 0x0006D2
+    [10] node     12 -> 0x00076E
+    [11] node     13 -> 0x0006BA (catch-all)
+    [12] node     14 -> 0x0007B6 (catch-all)
+    [13] node     15 -> 0x0007B6 (catch-all)
+    [14] node     16 -> 0x0007B6 (catch-all)
+    [15] node     17 -> 0x0007B6 (catch-all)
+    [16] node     18 -> 0x0007B6 (catch-all)
+    [17] node     19 -> 0x0007B6 (catch-all)
+    [18] node     20 -> 0x0006A4
+    [19] node     21 -> 0x0007B6 (catch-all)
+    [20] node     22 -> 0x0007B6 (catch-all)
+    [21] node     23 -> 0x000694
+
+----------------------------------------------------------------------
+table @0x006F24   29 entries
+  dispatch at 0x00156A  index = opcode + 1        generate(), pass one
+  catch-all handlers: 0x001830 (x14), 0x0015E0 (x2)
+
+    [ 0] opcode   -1 -> 0x001822
+    [ 1] opcode    0 -> 0x001830 (catch-all)
+    [ 2] opcode    1 -> 0x001590
+    [ 3] opcode    2 -> 0x0016D8
+    [ 4] opcode    3 -> 0x0017FC
+    [ 5] opcode    4 -> 0x0015E0 (catch-all)
+    [ 6] opcode    5 -> 0x0015E0 (catch-all)
+    [ 7] opcode    6 -> 0x001726
+    [ 8] opcode    7 -> 0x00174A
+    [ 9] opcode    8 -> 0x001830 (catch-all)
+    [10] opcode    9 -> 0x001830 (catch-all)
+    [11] opcode   10 -> 0x001830 (catch-all)
+    [12] opcode   11 -> 0x001830 (catch-all)
+    [13] opcode   12 -> 0x0017D2
+    [14] opcode   13 -> 0x001576
+    [15] opcode   14 -> 0x001830 (catch-all)
+    [16] opcode   15 -> 0x001830 (catch-all)
+    [17] opcode   16 -> 0x001830 (catch-all)
+    [18] opcode   17 -> 0x001830 (catch-all)
+    [19] opcode   18 -> 0x001830 (catch-all)
+    [20] opcode   19 -> 0x001830 (catch-all)
+    [21] opcode   20 -> 0x0017C0
+    [22] opcode   21 -> 0x001830 (catch-all)
+    [23] opcode   22 -> 0x001830 (catch-all)
+    [24] opcode   23 -> 0x001738
+    [25] opcode   24 -> 0x0015A4
+    [26] opcode   25 -> 0x001646
+    [27] opcode   26 -> 0x001830 (catch-all)
+    [28] opcode   27 -> 0x001584
+
+----------------------------------------------------------------------
+table @0x006F98   29 entries
+  dispatch at 0x0019A4  index = opcode + 1        general record reader
+                        CORRECTED: this label previously read "pass two /
+                        temp reader". It is NOT in pass two. 0x001984 is the
+                        record reader for the whole vocabulary; its two
+                        callers -- generate()'s opcode-12 arm (0x0017DE) and
+                        the prologue emitter (0x001906) -- are both in pass
+                        one. So the two 29-entry tables are one per CONTEXT,
+                        not one per pass, and they are not evidence for the
+                        two-pass design. (The two-pass design itself is not
+                        in doubt: main() shows it directly.)
+  catch-all handlers: 0x001A80 (x18), 0x0019B2 (x2)
+
+    [ 0] opcode   -1 -> 0x001A72
+    [ 1] opcode    0 -> 0x001A80 (catch-all)
+    [ 2] opcode    1 -> 0x0019CE
+    [ 3] opcode    2 -> 0x001A38
+    [ 4] opcode    3 -> 0x001A80 (catch-all)
+    [ 5] opcode    4 -> 0x001A80 (catch-all)
+    [ 6] opcode    5 -> 0x001A80 (catch-all)
+    [ 7] opcode    6 -> 0x001A22
+    [ 8] opcode    7 -> 0x001A80 (catch-all)
+    [ 9] opcode    8 -> 0x001A5A
+    [10] opcode    9 -> 0x001A80 (catch-all)
+    [11] opcode   10 -> 0x001A18
+    [12] opcode   11 -> 0x001A80 (catch-all)
+    [13] opcode   12 -> 0x001A6A
+    [14] opcode   13 -> 0x0019E2
+    [15] opcode   14 -> 0x001A80 (catch-all)
+    [16] opcode   15 -> 0x001A80 (catch-all)
+    [17] opcode   16 -> 0x001A80 (catch-all)
+    [18] opcode   17 -> 0x001A80 (catch-all)
+    [19] opcode   18 -> 0x001A80 (catch-all)
+    [20] opcode   19 -> 0x001A80 (catch-all)
+    [21] opcode   20 -> 0x0019B2 (catch-all)
+    [22] opcode   21 -> 0x001A80 (catch-all)
+    [23] opcode   22 -> 0x001A80 (catch-all)
+    [24] opcode   23 -> 0x0019B2 (catch-all)
+    [25] opcode   24 -> 0x001A80 (catch-all)
+    [26] opcode   25 -> 0x001A80 (catch-all)
+    [27] opcode   26 -> 0x001A80 (catch-all)
+    [28] opcode   27 -> 0x001A08
+
+----------------------------------------------------------------------
+table @0x00706C   22 entries
+  dispatch at 0x001E4C  index = node[8] - 2      (node types 2..23)
+  catch-all handlers: 0x0028A8 (x14)
+
+    [ 0] node      2 -> 0x0020AE
+    [ 1] node      3 -> 0x0028A8 (catch-all)
+    [ 2] node      4 -> 0x0028A8 (catch-all)
+    [ 3] node      5 -> 0x0028A8 (catch-all)
+    [ 4] node      6 -> 0x001EB0
+    [ 5] node      7 -> 0x0028A8 (catch-all)
+    [ 6] node      8 -> 0x0028A8 (catch-all)
+    [ 7] node      9 -> 0x0020EE
+    [ 8] node     10 -> 0x0028A8 (catch-all)
+    [ 9] node     11 -> 0x001F3E
+    [10] node     12 -> 0x002166
+    [11] node     13 -> 0x00214E
+    [12] node     14 -> 0x0028A8 (catch-all)
+    [13] node     15 -> 0x0028A8 (catch-all)
+    [14] node     16 -> 0x0028A8 (catch-all)
+    [15] node     17 -> 0x0028A8 (catch-all)
+    [16] node     18 -> 0x0028A8 (catch-all)
+    [17] node     19 -> 0x0028A8 (catch-all)
+    [18] node     20 -> 0x001EFE
+    [19] node     21 -> 0x0028A8 (catch-all)
+    [20] node     22 -> 0x0028A8 (catch-all)
+    [21] node     23 -> 0x001E5A
+
+----------------------------------------------------------------------
+table @0x0070C4   4 entries
+  dispatch at 0x003CB2  index = value            4-way
+
+    [ 0] index     0 -> 0x003CBE
+    [ 1] index     1 -> 0x003CD0
+    [ 2] index     2 -> 0x003CF2
+    [ 3] index     3 -> 0x003CE2
+
+----------------------------------------------------------------------
+table @0x0070D4   20 entries
+  dispatch at 0x00445A  index = value            20-way
+  catch-all handlers: 0x004498 (x12), 0x00443E (x6)
+
+    [ 0] index     0 -> 0x004498 (catch-all)
+    [ 1] index     1 -> 0x004498 (catch-all)
+    [ 2] index     2 -> 0x004498 (catch-all)
+    [ 3] index     3 -> 0x004498 (catch-all)
+    [ 4] index     4 -> 0x004498 (catch-all)
+    [ 5] index     5 -> 0x004498 (catch-all)
+    [ 6] index     6 -> 0x004498 (catch-all)
+    [ 7] index     7 -> 0x004498 (catch-all)
+    [ 8] index     8 -> 0x004498 (catch-all)
+    [ 9] index     9 -> 0x004498 (catch-all)
+    [10] index    10 -> 0x004498 (catch-all)
+    [11] index    11 -> 0x004498 (catch-all)
+    [12] index    12 -> 0x00443E (catch-all)
+    [13] index    13 -> 0x00443E (catch-all)
+    [14] index    14 -> 0x00443E (catch-all)
+    [15] index    15 -> 0x00443E (catch-all)
+    [16] index    16 -> 0x00443E (catch-all)
+    [17] index    17 -> 0x00443E (catch-all)
+    [18] index    18 -> 0x004466
+    [19] index    19 -> 0x00447C
+
+----------------------------------------------------------------------
+table @0x0071AE   3 entries
+  dispatch at 0x0062A8  index = value            3-way
+
+    [ 0] index     0 -> 0x0062B4
+    [ 1] index     1 -> 0x0062B8
+    [ 2] index     2 -> 0x0062BC
+
+----------------------------------------------------------------------
+table @0x0071BA   3 entries
+  dispatch at 0x006338  index = value            3-way
+
+    [ 0] index     0 -> 0x00637A
+    [ 1] index     1 -> 0x006376
+    [ 2] index     2 -> 0x006372
+
+======================================================================
+ADDITION (second pass).  There is a NINTH jump table.  The `jumptabs`
+scan found eight because it looks for the
+`adda.l #base,a0 / movea.l (a0),a0 / jmp (a0)` idiom; this one loads
+the entry and branches to a SHARED `jmp` at 0x001E52 instead, so the
+pattern does not match.
+
+----------------------------------------------------------------------
+table @0x00700C   24 entries
+  dispatch at 0x0021EE  index = optab[opcode].class - 1  (classes 1..24)
+  bound: 0x0021E2  subq.w #$1,d0 / cmpi.w #$17,d0 / bhi
+  the class comes from DATA 0x007266 (optab entry +4)
+  catch-all: 0x0021F8 (x3, classes 22-24), 0x002838 (x2, classes 8,19)
+
+    [ 0] class  1 -> 0x002222      [12] class 13 -> 0x002706
+    [ 1] class  2 -> 0x00232C      [13] class 14 -> 0x002724
+    [ 2] class  3 -> 0x0022F4      [14] class 15 -> 0x00273A
+    [ 3] class  4 -> 0x0023CA      [15] class 16 -> 0x002762
+    [ 4] class  5 -> 0x00245E      [16] class 17 -> 0x0027C2
+    [ 5] class  6 -> 0x002498      [17] class 18 -> 0x0025E6
+    [ 6] class  7 -> 0x0024BC      [18] class 19 -> 0x002838
+    [ 7] class  8 -> 0x002838      [19] class 20 -> 0x002212
+    [ 8] class  9 -> 0x002586      [20] class 21 -> 0x002202
+    [ 9] class 10 -> 0x00263A      [21] class 22 -> 0x0021F8
+    [10] class 11 -> 0x002658      [22] class 23 -> 0x0021F8
+    [11] class 12 -> 0x0026C0      [23] class 24 -> 0x0021F8
+
+ARITHMETIC CHECK, which the eight-table list could not make.  With
+0x00700C included the first five tables tile DATA exactly:
+
+    0x006ECC  22 entries  88 bytes  -> 0x006F24
+    0x006F24  29 entries 116 bytes  -> 0x006F98
+    0x006F98  29 entries 116 bytes  -> 0x00700C
+    0x00700C  24 entries  96 bytes  -> 0x00706C
+    0x00706C  22 entries  88 bytes  -> 0x0070C4
+
+504 bytes, no gaps, ending exactly where the 4-entry table at
+0x0070C4 begins.  Every count is now confirmed twice: by its own
+dispatch bound, and by the fact that the tables abut.
+
+The two 22-entry tables at 0x006ECC and 0x00706C are indexed by node
+type - 2, and the node types they cover are now named: 2 = label,
+9 = the "lptr" pseudo-op, 11 = any branch, 12 = an ordinary
+instruction, 23 = a segment change.  See cc2-tables.md.
+
+======================================================================
+THIRD PASS.  Two labels in this file are wrong, and there is a TENTH
+table.
+
+CORRECTION to the labelling of the two 29-entry tables.
+------------------------------------------------------
+  table @0x006F24  is labelled "generate(), pass one"      -- correct
+  table @0x006F98  is labelled "pass two / temp reader"    -- WRONG
+
+0x006F98's dispatch at 0x0019A4 is inside 0x001984, whose two callers
+are 0x0017DE (generate()'s record-opcode-12 arm) and 0x001906 (the
+function prologue emitter).  Both are in PASS ONE.  assemble() -- the
+real pass two -- reads the ITEM stream at 0x003BA2 with a chain of
+compares and never touches a jump table at all.
+
+So the two tables are not one per pass.  They are one per CONTEXT:
+
+  0x006F24   top level.  A record may be a whole-program directive:
+             end of function (7), end of input (3), .comm (25),
+             a global definition (4/5), a segment change (23).
+  0x006F98   inside a function.  Every record must become a NODE, so
+             this table's arms allocate; the directives that cannot
+             appear inside a function are absent, and three records
+             (1 = file name, 27 = debug, 10 = frame) are consumed
+             without producing a node and the reader loops.
+
+The useful consequence is that A NODE'S TYPE IS ITS RECORD OPCODE:
+2 label, 6 space, 8 (payload-less), 9 lptr, 11 branch, 12 instruction,
+13 the 0x7CC2 record, 20 align, 23 segment change.  Every node type
+named by the earlier passes falls out of the record vocabulary.
+
+Note also that opcode 26, which BOTH tables send to a catch-all, is
+emitted by the dump variant for a line number (0x003250).  The dump
+output is therefore not re-readable by cc2 itself.
+
+CORRECTION to "index = value, 20-way" for table @0x0070D4.
+----------------------------------------------------------
+The consumer is tcpy() at 0x0043E6, the dump variant's debug-record
+copier, and the index is a sub-record type byte read at 0x00443E.
+See cc2-tables.md section 10 for the arms.
+
+A TENTH TABLE.
+--------------
+  table @0x007124   4 entries + 1 trailing long   ENTRY SIZE 6, NOT 4
+    searched at 0x004664-0x004674 by
+       movea.l #$7124,a0 / move.w #$3,d1
+       loop: cmp.w (a0)+,d0 / dbeq d1,(a0 += 4)
+       movea.l (a0),a0 / jmp (a0)
+    index = the character after a '%' in diag()'s format string
+
+      0x007124  key 'd'  ->  0x00467E   one WORD, printed "%d"
+      0x00712A  key 'p'  ->  0x0046AA   one LONG, printed "%lx"
+      0x007130  key 's'  ->  0x004696   one LONG, printed "%s"
+      0x007136  key 'd'  ->  0x004642   duplicate key, unreachable
+      0x00713C           ->  0x004642   the DEFAULT, reached when the
+                                        dbeq exhausts d1
+
+This is the only table in cc2 that is not four bytes per entry, and
+the only one searched linearly rather than indexed, which is why the
+`jumptabs` scan could never have found it.

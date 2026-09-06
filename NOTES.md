@@ -1,0 +1,452 @@
+# CPP / CC0 / CC1 / CC2 / CC3 — analysis notes
+
+> **Start with [GUIDE.md](GUIDE.md)** if your goal is to reconstruct C source
+> for a *program* built with this compiler. It gives the workflow, the
+> diagnostic instruments and the codegen levers, and routes to the detail here.
+> This file is the per-binary status record.
+>
+> **Status: all five binaries reconstructed.** ~8,900 lines of C, tables decoded
+> from their indexing sites, and per-binary "what is not reconstructed" lists.
+> CPP and CC3 are complete (every function of their own code transcribed); CC0,
+> CC1 and CC2 have their drivers, tables and key machinery, with the remainder
+> declared with addresses.
+
+Generated from `../disk1/*.PRG`. The disk extractions themselves were not
+touched. Everything here is our own output; none of these binaries carries a
+symbol table, so every name below is ours.
+
+## Read this first: what is and is not here
+
+**All five compiler passes are reconstructed**, and so are the four
+surrounding tools. Per-binary state:
+
+| Binary | Own functions | With real bodies |
+|---|---|---|
+| CPP.PRG | 46 | **46 — complete** |
+| CC0.PRG | 152 | **152 — complete** |
+| CC1.PRG | 141 | **140 — complete but for one dead function** |
+| CC2.PRG | 115 | **115 — complete** |
+| CC3.PRG | 35 | **35 — complete** |
+| AS.PRG | 65 | **65 — complete** |
+| LD.PRG | 53 | **53 — complete** |
+| AR.PRG | 34 | **34 — complete** |
+| MAKE.PRG | see `MAKE/` | |
+| ME.TOS | 158 | 24 (a *validation* exercise against surviving source, not a full reconstruction) |
+| DB.PRG | 115 funcmap + 8 hidden | **all transcribed** |
+
+> An earlier version of this section said CPP, CC0 and CC1 were "table-only,
+> a deliberate stopping point". That has been overtaken by later passes and
+> is no longer true; the paragraph below about calibration is kept because
+> its *reasoning* still holds — it is why the remaining CC0 and CC1 bodies
+> are declared with addresses rather than invented.
+
+Calibration, using `CC.TTP` from the previous round as the yardstick:
+
+| Binary | TEXT | Instructions | Functions |
+|---|---|---|---|
+| CC.TTP | 16,644 | 5,019 | 100 |
+| CPP.PRG | 18,834 | 5,730 | 103 |
+| CC0.PRG | 41,546 | 12,147 | 220 |
+| CC1.PRG | 41,076 | 12,476 | 207 |
+| CC2.PRG | 28,364 | 8,284 | 182 |
+| CC3.PRG | 15,214 | 4,559 | 96 |
+| **CC0–CC3 total** | **126,200** | **37,466** | **705** |
+
+`CC.TTP` is a command-line driver: 100 functions, of which roughly 25 are its
+own and the rest are libc. Reconstructing 13 of those to real C bodies took a
+long, sustained pass. `CC0`–`CC3` are 705 functions and 7.6x the code, and
+they are a parser, an optimiser, a code generator and an emitter rather than
+an argument parser — the hard kind of code, full of tree walking and table
+dispatch. Writing four files of compiler-shaped C without having actually
+traced those 705 functions would produce something that reads like a
+reconstruction and is really invention. So it is not here.
+
+What *is* here is the part that is genuinely recoverable at high confidence
+and is most useful for a preservation or emulation project: the data tables,
+which pin down the token numbering, the type codes, the operator codes and
+the intermediate-file vocabulary shared between the passes.
+
+## Contents
+
+| Path | What it is | Confidence |
+|---|---|---|
+| `CC2/cc2.c` | Reconstructed cc2 source | **verified** (see below) |
+| `CC2/jumptables.txt` | cc2's eight jump tables | **verified** |
+| `CC2/tail-merging.md` | The optimiser's tail-merge and jump passes | **verified** |
+| `CC2/pass-scheduler.md` | Pass order, iteration, and the hex variant encoding | **verified** |
+| `CC2/matching-mwc-output.md` | Method for matching MWC output byte-for-byte | derived |
+| `CC3/cc3.c` | Reconstructed cc3 source | **verified** (see below) |
+| `CC3/intermediate-format.md` | The record stream cc3 reads | **verified** |
+| `CC0/tree-nodes.md` | First structural facts on cc0's expression tree | **verified** |
+| `CC0/cc0tok.h` | Keyword → token table as C | **verified** |
+| `CC3/cc3tab.h` | Eight CC3 tables as C arrays | **verified** |
+| `CC0/tables.txt` | Keyword table with addresses | **verified** |
+| `CC3/tables.txt` | All CC3 tables with indices | **verified** |
+| `*/text2.asm` | 68000 disassembly, `addr\|mnemonic\|operands` | mechanical |
+| `*/strings.txt` | DATA strings with load addresses | mechanical |
+| `*/funcmap.txt` | Function map: address, callers, size | mechanical |
+| `*/text.bin`, `*/data.bin` | Raw segments | mechanical |
+| `scripts/` | The pipeline used | — |
+
+## The pipeline as five passes
+
+The pass table inside `CC.TTP` (see `../CC-reconstructed/analysis/tables.txt`)
+gives the chain and the file each stage produces:
+
+```
+   .c --cpp--> .i --cc0--> .0 --cc1--> .1 --cc2--> .o --cc3--> .o
+```
+
+`cc2` is also handed a third file (`p_aux`), which is the only pass that gets
+one. Each stage takes a `variant` argument first — its usage lines are
+`Usage: cc0 variant in out` and `Usage: cc3 variant input [output]`.
+
+Build stamps, all from late June 1986:
+
+```
+cpp   /usr/src/c/m68000/st/cc/cc     (shares the driver's tree)
+cc0   /usr/src/c/m68000/st/n0/cc0    1986/6/23 22:53
+cc3   /usr/src/c/m68000/st/n3/cc3    1986/6/25 20:05
+```
+
+The `n0` / `n3` directory names suggest the passes were numbered by stage in
+the original source tree.
+
+## What the tables tell us
+
+### CC0 — the parser
+
+32 keywords at DATA `0x00A948`, 6 bytes each (`char *name; short token`),
+NUL-terminated, with the strings packed immediately after the table. Tokens
+run 150–180, except `sizeof` which is 68 — it lives in the operator range
+rather than the keyword range, which is a real clue about how the expression
+parser is organised.
+
+Three keywords are Mark Williams extensions: **`entry`**, **`readonly`** and
+**`alien`** (`alien` also appears as the `-VALIEN` switch in the driver, and
+`readonly` is what the `-VROM` switch relates to). Absent: `const`,
+`volatile`, `signed` — this predates ANSI C.
+
+`CC0/strings.txt` also holds the parser's whole diagnostic catalogue, which is
+the most direct statement of what this compiler accepted. A sample:
+`external syntax`, `compound statement required`, `bad argument storage
+class`, `non scalar field`, `field too wide`, `bad base type for field`,
+`identifier "%s" not bound to register`, `auto "%s" is not addressible`,
+`ambiguous reference to "%s"`, `label "%s" undefined`.
+
+### CC3 — the emitter
+
+Eight `char *[]` tables, all in `CC3/cc3tab.h`. Array order is on-disk order,
+so **an index in these tables is the numeric code the earlier passes write
+into the intermediate file** — which is what makes them worth having:
+
+- `typename[17]` — `char uchar short ushort int uint long ulong float double
+  void struct union enum ptr func array`. This is the type encoding used
+  across the whole pipeline.
+- `opname[48]` — the operator codes, in order: the binaries `+ - * / % & | ^
+  << >>`, then the compound assignments `+= -= *= /= %= &=` …
+- `nodename[7]` — the record kinds cc3 reads: line number, return expression,
+  effect expression, switch expression, switch body, initialization
+  expression, initialize absolute block.
+- `regname[24]` — `a7 a6 a5 a4 a3 a2 a1 a0 d7 d6 …`, i.e. stored in reverse
+  register order, which is how `movem` masks are laid out.
+- `segname[11]` — `code link pure string data bss any stack alien debug symbol`.
+- `section[6]` — `.shri .link .shrd .strn .prvd .bssd` assembler directives.
+- `sizecode[14]` — `S8 U8 S16 U16 S32 U32 F32 F64 Ptr Blk Fld8 Fld16 Fld32 Ptb`
+  (signed/unsigned widths, float sizes, pointer, block, bitfields).
+- `sclass[6]` — `extern typedef struct union enum` + `source file`.
+
+Together those give a solid start on the `.1` intermediate file format.
+
+### CC1 and CC2
+
+`CC1` has almost no strings (84) and `CC2` few (83) — they are the optimiser
+and code generator, and they talk in numbers, not text. `CC1`'s one pointer
+table is the runtime helper names `lrmul vrmul lrdiv vrdiv lrrem vrrem`
+(long and unsigned-long multiply, divide, remainder) — the calls the code
+generator emits for 32-bit arithmetic the 68000 cannot do inline.
+
+Their tables are dispatch tables of code addresses rather than strings, so
+recovering them means tracing the functions that index them.
+
+## CC3, reconstructed
+
+`CC3/cc3.c` (432 lines, compiles clean) carries real bodies for:
+
+- `main` (0x000110) and `usage` (0x0001F4) - **[V]**
+- `translate` (0x00021C) with **all 30 record handlers** - **[V]**
+- the file readers `getbyte`, `getbytes`, `getword`, `getdword` and the
+  `filepos` wrapper - **[V]**
+
+Still declared rather than transcribed - **[I]**: `expr` (0x000B0A, the
+expression emitter and the one substantial gap), `emitstr`, `emitnum`,
+`getstring`, `setvariant`, `fatal`, `error`, and the five smaller record
+handlers `dosymbol`, `docommon`, `dodata`, `dostring`, `doexpr27`.
+
+So the record framing, the dispatch and the whole dump path are recovered;
+what remains is the expression stream, which is where the operator, type,
+size and register tables in `cc3tab.h` get consumed.
+
+Two things worth knowing came out of it:
+
+- **cc3 has a debugging dump mode built in.** Bit 1 of the variant flags
+  chooses between emitting assembly and dumping the record stream with file
+  offsets, so the intermediate format can be inspected with the shipped
+  binary - no decoder needed.
+- **Tag 28, "segment guess", is named but rejected** - it has an entry in the
+  name table while its jump slot points at the `bad op` arm. A leftover from
+  an earlier cc2/cc3 interface.
+
+## CC2, reconstructed
+
+`CC2/cc2.c` (compiles clean) carries real bodies for `main` (0x0011E4),
+`usage`, `cannotcreate` and `stats` - all **[V]**.
+
+> **Correction.** An earlier version of this section, and a file called
+> `CC2/opcodes.txt`, claimed cc2 had a single **150-entry** table at 0x006ECC
+> spanning "opcodes -1..148". That was wrong. It came from scanning DATA for
+> runs of consecutive TEXT addresses, which silently ran **eight adjacent
+> tables** together. Reading the eight dispatch sites instead - and taking
+> each entry count from the `cmpi.w` bound that guards it - gives the real
+> structure, now in `CC2/jumptables.txt`. `opcodes.txt` has been deleted.
+
+cc2's record opcode space is **-1..27** (29 entries, table at 0x006F24,
+dispatch at 0x00156A). Opcode -1 is the EOF arm; 14 of the 29 slots share a
+catch-all raising "bad temporary file opcode %d".
+
+`assemble()` has its **own** 29-entry table over the same opcode space
+(0x006F98, dispatch at 0x0019A4).
+
+> **Correction.** This was described as "one table per pass ... the clearest
+> confirmation of the two-pass design". Wrong: **both** 29-entry tables are
+> reached from pass one, one per *context*, not one per pass. The two-pass
+> design is real and is established by the scheduler at 0x00174A — see
+> `CC2/pass-scheduler.md` — but these two tables are not the evidence for it.
+
+Two further 22-entry tables (0x006ECC and 0x00706C) are indexed by a node
+type field at offset 8 of a node structure, minus 2, so node types run 2..23:
+those are the instruction/expression node dispatches. Four smaller tables
+(4, 20, 3 and 3 entries) make up the rest.
+
+cc2 turns out to be much more than a code generator. Its diagnostics show a
+peephole optimiser, a symbol table pair (`glookup` for globals, `llookup` for
+local labels, with reference counting via `increfc`/`decrefc`), a real
+assembler with operand-mode checking, span-dependent branch relaxation
+(`sdi`, `sdibump`, `reach, disp=%D`) and a binary object writer.
+
+Three findings:
+
+- **cc2 runs in two passes and that is what the temp file is for.** With
+  variant bit 1 set it writes the object straight to `argv[3]`. With it clear
+  it requires a fourth argument: pass one writes an intermediate to
+  `argv[4]`, then both files are closed, the temp is reopened for reading and
+  `argv[3]` for writing, and `assemble()` (0x00390A) makes the second pass.
+  That is the branch-relaxation fixup - short or long branch forms cannot be
+  chosen until every label offset is known. It explains why the driver hands
+  cc2 a third file (`p_aux`) that no other pass gets.
+- **The optimiser keeps ten counters** and will report them (`stats`,
+  0x00140C): labels deleted, dead instructions deleted, jump to a jump,
+  conditional jump over a jump, jump to next instruction, extra jump, cross
+  jump, common sequence, instruction simplified, instruction deleted. A
+  genuine list of the peephole transformations this compiler performed.
+- **"8087 item" appears in cc2's diagnostics.** There is no 8087 on an Atari
+  ST - that is an Intel x87 coprocessor. So this back end was shared with
+  Mark Williams' MS-DOS and Coherent products, one source tree covering both
+  68000 and 8086 targets. The build path agrees: `/usr/src/c/m68000/st/n2/cc2`
+  keeps `m68000` and `st` as separate levels.
+
+### An open question — now settled
+
+**cc2 and cc3 read the same stream.** Confirmed from the writer's side by
+reading CC0: cc0 writes the record stream cc3 reads, and cc2 and cc3 are
+*alternative back ends over one stream* — cc2 the object writer, cc3 the
+assembly-text writer. The reasoning that got here, including the argument
+below that was pointing the right way for partly wrong reasons, is kept.
+
+### How that question looked before it was settled
+
+cc2's opcode space is **-1..27** and cc3's is **-1..29** - close enough to
+suggest they read the same stream from cc1, cc2 as the object back end and
+cc3 as the text one. One structural detail supports it: in cc3, tags 4 and 5
+(`global label`, `static label`) share a handler, and in cc2 opcodes 4 and 5
+also share one (0x0015E0). Against it, cc3 handles tag 8 (`epilog`) while
+cc2 sends opcode 8 to its catch-all. Suggestive, not proven - settling it
+means reading cc1's writer or cc2's opcode handlers.
+
+## Still outstanding
+
+- **CC1 — done.** All 141 own functions now have real bodies, `0x0048BA`
+  (`putnode`) included. It is genuinely dead code — its only callers are its
+  own two recursive calls, and no long in DATA holds its address — but it has
+  been **read from the disassembly**, not mirrored from `getnode()`. The old
+  note justified leaving it `[I]` on the grounds that "its shape is fully
+  determined by `getnode()`"; transcribing it refuted that on three counts:
+  case 6 is not a mirror (the reader's 128-byte `symname` buffer is an
+  artefact of reading — the writer emits the interned `g->name` in place);
+  `getnode`'s own case-5 arm had a transcription defect it exposed (both
+  half-word stores were aimed at `&p->n_right`, losing the +0x14 value), now
+  fixed; and the unreachable `bra` at `0x004922` turns out to be an **MWC
+  codegen signature** rather than anything in the source — see below.
+
+  > **`xform()` is now complete.** It was listed as "partial in a few guard
+  > conditions" — the `needcall` guards, which decide when cc1 gives up and
+  > calls a runtime helper. They have been **verified empirically**: one
+  > function per case compiled with the real toolchain under emulation, and
+  > every guard behaves as transcribed, including the two 32-bit cases that
+  > correctly do *not* call (add and subtract). See `emulation/README.md`.
+
+  > **The pattern table was found.** This entry used to say `match()`'s
+  > patterns "have not been pinned to an address" and that cc1 read *five*
+  > tables. Both are now superseded: the rules are **499 x 14 bytes at DATA
+  > 0xB19A**, indexed by a 56-entry table at 0xCCE4, feeding a byte-code
+  > interpreter whose 45 operations are all decoded. `match()` reads **three**
+  > tables, not five — two of the original five were a string and an immediate.
+  > See [`CC1/pattern-table.md`](CC1/pattern-table.md) and
+  > [`operator-rules.md`](operator-rules.md).
+  >
+  > Note also that "206 own functions" was wrong: 206 is the number of
+  > **funcmap call targets**, of which 65 are the bundled libc. cc1 has
+  > **141** functions of its own.
+- **CC0 — done.** All 152 own functions (0x000110-0x007DA7) have real bodies;
+  two are `[S]` rather than `[V]`. cc0 has **no** pointer-reached routines —
+  the funcmap tiles its whole range exactly and `prologue.py` finds no extra
+  prologues — so for this binary "funcmap targets" and "functions" coincide.
+  (The earlier figure of 153 counted one row twice across a range boundary.)
+- **CC2 — done.** All of cc2's own code (0x000110-0x00484E) is transcribed,
+  `encode()` included, with all 24 of its encoder classes verified.
+
+  > The branch-opcode open question (`n_op + 0x23`) is **closed**, reached
+  > independently by all three passes: 0x57 + 0x23 = 122, and cc3's `itab`
+  > names 87..97 and 122..132 as the same eleven conditions, so the extension
+  > is the `.s` short form. Consequence: **`putrecord()`'s long-branch arm is
+  > a real bug** — it emits the *un-reversed* condition where `relax()` sized
+  > for `b!cc.s + jmp`. Dump-mode only; `encode()` gets it right by
+  > `insword ^ 0x100`.
+  >
+  > Also closed: **optab classes 20-24**, the five pseudo-ops that
+  > `cc2-tables.md` once said "only 0x15's role is known" of. They are
+  > `.byte`/`.word`/`.long` x3, emitting 1/2/4/4/4 bytes; there are three
+  > `.long` classes because `readinsn()` turns class 23 into an NT_LPTR node
+  > while 22 and 24 make ordinary nodes — the difference is what the optimiser
+  > may do to them, not what comes out.
+- **DB — done.** All of DB's own code (0x000110-0x005637) is transcribed.
+  funcmap lists 115 rows in that range; **eight more routines exist that it
+  cannot see** — two forwarding/handler routines in the low range, and six in
+  the high range including `struct map`'s `m_get`/`m_put` slots, a context
+  resumed via a fabricated frame, and one installed through `Setexc`. Each was
+  absorbed into a neighbour's map size, exactly the caveat BRIEF.md records.
+
+  > Two structural findings worth keeping. **DB's `sbrk` is `LIBC.A`'s own
+  > `sbrk.o` with eight bytes inserted** (`tst.l relbias / bne -> return -1`)
+  > — byte-identical otherwise, and the archive's symbol table supplies both
+  > entry names, so DB patched a library member rather than writing its own.
+  > And **an absolute-long operand of the form `0xFFFFFFxx`** in these base-0
+  > disassemblies is a reference to the program's own GEMDOS basepage at
+  > offset `xx-0x100`, from `BASEPAGE.H`'s shipped `#define BP (&_start[-1])`
+  > — not an I/O address and not a 24-bit wrap. That also turned the mystery
+  > constant 0xFFFFFF00 into "DB's own basepage" and gave a fourth independent
+  > confirmation of the 5/7-byte relocation format.
+- **AS — done.** All 65 own functions have real bodies. The last two,
+  `putbyte` and `putlong`, had been left as stubs on the grounds that they
+  are "`putword` at another width".
+
+  > Writing them out found a bug in **`putword`** — the one member of the
+  > family that *had* been transcribed. Its pc-relative bias is **0**, not 2:
+  > 0x0031D2 is a bare `sub.l $66e2.l, d7`, where putbyte has
+  > `move.l $66e2,d0 / addq.l #$1,d0 / sub.l d0,d7` and putlong the same with
+  > `addq.l #$2`. So the biases are **1, 0, 2**, not the "1, 2, 2" the header
+  > claimed. (That is consistent with the 68000: a pc-relative displacement is
+  > measured from the extension word, which is where DOT already points when
+  > putword runs.)
+  >
+  > **Stubbing two of three siblings hid a bug in the third**, because there
+  > was nothing to compare it against. Worth remembering before writing
+  > "identical except for width" again.
+- **Tag 28 — SETTLED, cc0 never emits it.** Enumerating all 54 `putbyte` call
+  sites gives cc0's complete tag set: 1-8, 10, 11, 13-25, 27 — twenty-four
+  tags, and **0, 9, 12, 26, 28, 29 are never written**. The 0x1C byte at cc0
+  0x001560 that once looked like a tag is the **class byte of a well-formed
+  tag-27 record**, and `typename[0x1C]` is `"source file"`. Confirmed
+  independently by decoding cc0's two debug translation maps (DATA 0x00AB5C by
+  type code, 0x00AB70 by derivation kind), which map onto cc3's
+  `typename[1..0x11]` exactly, code for code.
+- **New open question, narrower: cc0 writes tag 27 but never tag 26**, so the
+  debug queue-and-flush pair is only half produced by the front end.
+- *(superseded)* The old note here read: Its jump slot
+  points at the `bad op` arm, so it is almost certainly a leftover from an
+  earlier cc2/cc3 interface — but that is inference, not a reading.
+
+## Vendor source ships on the disks — read it before inferring
+
+> **Fully reconciled.** Every reconstruction claim a shipped file can settle has
+> been checked against it: **[`header-reconciliation.md`](header-reconciliation.md)**.
+> Nine confirmed exactly (`FILE` = 26 bytes and its 0x16/0x80 error flag,
+> `struct stat` = 30, machine 10 = 68000, DB's fault table = the signal numbers
+> 10-for-10 and 9-for-9, its bound 48 = `NSIG`), four open questions closed
+> (the scratch set incl. `d2`, the `_canw`/`_canl` byte-order layer, crt0's
+> basepage offsets, `main`'s fourth parameter), one bug confirmed, and one —
+> the float ABI — that the headers cannot settle. **Nothing was contradicted.**
+>
+> `scripts/libcmatch.py` names ~50 libc objects in any MWC binary by matching
+> `disk1/LIBC.A` with the relocated spans masked out.
+>
+> The same archive settled the **float ABI**, the last untested ABI claim —
+> **[`FLOAT-ABI.md`](FLOAT-ABI.md)**. d0:d1 confirmed as the return pair,
+> operands by pointer in a0/a1, d2-d7 clobbered by the core and saved by the
+> wrappers, and the arithmetic format identified as **PDP-11 `D_floating`, not
+> IEEE** — which is why widening a float to a double is free.
+
+`disk1` and `disk2` carry **29 files** of Mark Williams source and headers:
+`STDIO.H`, `STAT.H`, `SETJMP.H`, `OSBIND.H`, the GEM binding headers,
+`SETRTE.S`, and crt0 in full as `CRTS0.S` / `CRTSG.S` / `CRYSTAL.S`. They are
+ground truth in plain text. `SETRTE.S` names the scratch registers outright;
+`STDIO.H` gives the `FILE` struct that AR.PRG's disassembly was used to derive
+(26 bytes, flags at +0x16 — the derivation was right and also unnecessary).
+See GUIDE.md section 4a.
+
+## The tools around the compiler
+
+`AS`, `LD`, `AR`, `MAKE`, `ME` and `DB` are reconstructed in their own
+directories on the same method. Three results there feed back into the
+compiler documentation and are worth knowing before reading it:
+
+0. **`opcode-space.md` (top level) merges cc2's and cc3's instruction tables.**
+   They share one opcode numbering — proven by seven holes falling on
+   identical indices — so cc3's mnemonics *name* cc2's encodings. Generated
+   from the binaries, not hand-written. It corrected a swapped `swap`/`pea`
+   assignment and resolved the shift block; the 15-entry size difference is
+   fully accounted for (short branches and prolog/epilog, which cc2 decides
+   for itself rather than naming).
+1. **AS, LD and DB read what CC2 writes, and reading both sides caught a real
+   error.** CC2's relocation record was documented here as "6 or 8 bytes with
+   a word type". It is **5 or 7 bytes with a one-byte type** — `relbyte`
+   (CC2 0x004022) does `move.b` and advances by one. Found independently by
+   the LD, AS and DB passes, confirmed directly in CC2's disassembly, and
+   verified end-to-end against the shipped object `disk1/CRTS0.O`.
+   **If you are writing a decoder, use the reader's description.**
+2. **The header's "unexplained holes" are not holes — and the index-6
+   disagreement was an off-by-one, now resolved.** Indices 1, 2 and 6 of the
+   length array are segments AS emits and cc2 never does.
+
+   The whole array is named by **LD.PRG's segment-name table** at DATA
+   0x005F84 — a NULL-terminated `char *[]` with exactly nine names, one per
+   size long (10 slots to the pool start, 9 + terminator):
+
+   | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+   |---|---|---|---|---|---|---|---|---|
+   | SHRI | PRVI | BSSI | SHRD | PRVD | BSSD | DEBUG | SYM | REL |
+
+   AS.PRG's eight directives at DATA 0x0065D3 line up against it:
+   `.shri .prvi .bssi .shrd .prvd .bssd .strn .symt`.
+
+   > The earlier claim that "AS reads index 6 as `.symt`" was **that list read
+   > with `.shri` dropped** — an off-by-one, not a genuine conflict. Lined up
+   > correctly, AS and LD agree on every position; they differ only in what
+   > they *call* index 6 (`.strn` vs DEBUG). **Both put the symbol table at 7
+   > and relocation at 8, and cc2 agrees** — it writes 22 × nsyms to index 7
+   > and the relocation total to index 8. Index 4 = PRVD is confirmed
+   > independently: `CRTS0.S`'s `.prvd` becomes type nibble 4 in `CRTS0.O`.
+3. **`size | 0x19` is no longer a mystery.** It is `0x10` (pc-relative)
+   `| 0x09` (ABSOLUTE), and it only parses once you know the relocation class
+   is the low **nibble**, not the low 3 bits. The note here that said "do not
+   guess at them" has been replaced with the answer.

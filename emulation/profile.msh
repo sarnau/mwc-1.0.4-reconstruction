@@ -1,0 +1,6 @@
+set PATH=c:\bin,
+set SUFF=,.prg,.tos,.ttp
+set LIBPATH=c:\lib,c:\bin,
+set TMPDIR=c:\tmp\
+set INCDIR=c:\include\
+cc -S -o c:\t.s c:\t.c

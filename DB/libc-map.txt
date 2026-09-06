@@ -1,0 +1,59 @@
+# Library objects identified in DB by scripts/libcmatch.py
+# Archives: LIBC, LIBM, LIBAES, LIBVDI   min distinguishing bytes: 24
+# First libc address: 0x005638.  Everything BELOW that is this
+# binary's own code and should NOT appear in this listing.
+
+0x005DB4  LIBC:getenv.o              76 bytes  masked
+0x005E00  LIBC:index.o               46 bytes  exact
+0x005E2E  LIBC:l3tol.o               58 bytes  exact
+0x005E68  LIBC:ltol3.o               54 bytes  exact
+0x005E9E  LIBC:malloc.o             544 bytes  masked
+0x0060BE  LIBC:strcpy.o              34 bytes  exact
+0x0060E0  LIBC:strlen.o              34 bytes  exact
+0x006102  LIBC:strncpy.o             56 bytes  exact
+0x00613A  LIBC:system.o             162 bytes  masked
+0x0061DC  LIBC:printf.o            1210 bytes  masked
+0x006696  LIBC:fgetc.o               70 bytes  exact
+0x0066DC  LIBC:fputc.o               86 bytes  masked
+0x006732  LIBC:fopen.o               84 bytes  masked
+0x006786  LIBC:fread.o              188 bytes  masked
+0x006842  LIBC:fwrite.o             154 bytes  masked
+0x0068DC  LIBC:fseek.o              110 bytes  masked
+0x00694A  LIBC:ftell.o               82 bytes  masked
+0x00699C  LIBC:_fopen.o             412 bytes  masked
+0x006B38  LIBC:_stropen.o           150 bytes  masked
+0x006BCE  LIBC:finit.o              402 bytes  masked
+0x006D60  LIBC:fclose.o             102 bytes  masked
+0x006DC6  LIBC:fflush.o             152 bytes  masked
+0x006E5E  LIBC:_fgetb.o             198 bytes  masked
+0x006F24  LIBC:_fgetc.o             132 bytes  masked
+0x006FA8  LIBC:_fgeteof.o            28 bytes  exact
+0x006FC4  LIBC:_fputb.o              76 bytes  masked
+0x007010  LIBC:_fputc.o             124 bytes  masked
+0x00708C  LIBC:_fputt.o              98 bytes  masked
+0x0070EE  LIBC:_fpseek.o            116 bytes  masked
+0x00717C  LIBC:sdtoa.o               60 bytes  masked
+0x0071D0  LIBC:access.o              72 bytes  masked
+0x00722E  LIBC:close.o               80 bytes  masked
+0x00727E  LIBC:creat.o              136 bytes  masked
+0x007306  LIBC:dup.o                 88 bytes  masked
+0x00735E  LIBC:dup2.o                98 bytes  masked
+0x0073C0  LIBC:isatty.o              32 bytes  masked
+0x0073E0  LIBC:kill.o                68 bytes  exact
+0x007424  LIBC:lseek.o               44 bytes  masked
+0x007450  LIBC:open.o               140 bytes  masked
+0x007898  LIBC:sigsave.o             78 bytes  masked
+0x0078E6  LIBC:execve.o             526 bytes  masked
+0x007D16  LIBC:write.o               48 bytes  masked
+0x007D46  LIBC:_fhtype.o            252 bytes  masked
+0x007E42  LIBC:_seterrno.o           34 bytes  masked
+0x007E64  LIBC:tcvt.o               352 bytes  masked
+0x007FE4  LIBC:lxdiv.o               68 bytes  masked
+0x008028  LIBC:lxmul.o               54 bytes  masked
+0x00805E  LIBC:lxrem.o               54 bytes  masked
+0x008094  LIBC:vdiv.o                42 bytes  exact
+0x0080BE  LIBC:vmul.o                30 bytes  exact
+0x0080DC  LIBC:vxdiv.o               36 bytes  masked
+0x008100  LIBC:vxmul.o               36 bytes  masked
+0x008124  LIBC:vxrem.o               38 bytes  masked
+0x00814A  LIBC:atoi.o               114 bytes  exact
