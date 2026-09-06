@@ -1,8 +1,13 @@
 # Mark Williams C 1.0.4 for the Atari ST — reconstructed
 
+![target](https://img.shields.io/badge/target-Atari%20ST%20%C2%B7%20TOS-4b5563)
+![programs](https://img.shields.io/badge/programs-11%20of%2011-2f6f4e)
+![C source](https://img.shields.io/badge/C%20source-44%2C447%20lines-395b8c)
+![symbol tables](https://img.shields.io/badge/symbol%20tables-none-8a5a2b)
+
 Reconstructed C source for all eleven programs of the Mark Williams C
-toolchain, recovered by disassembling the 1986 binaries. **~39,000 lines of C
-and ~18,000 lines of analysis.** None of these binaries carries a symbol table,
+toolchain, recovered by disassembling the 1986 binaries. **44,447 lines of C
+and ~21,000 lines of analysis.** None of these binaries carries a symbol table,
 so every identifier here is ours.
 
 **If you are here to rebuild a program compiled with this compiler, start with
