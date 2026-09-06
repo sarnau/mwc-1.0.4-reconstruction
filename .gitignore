@@ -1,3 +1,49 @@
 .DS_Store
 __pycache__/
 *.pyc
+
+# ------------------------------------------------------------------
+# Hatari / GEMDOS-drive scratch
+#
+# Nothing below is generated today: the harness runs with
+# `-d <workdir>` pointing at comparison/MWC104/, outside this repo
+# (emulation/README.md).  These exist so that pointing -d at
+# emulation/ — the obvious thing to do, since the samples live
+# there — does not commit an emulated C: drive.
+#
+# The C:-drive patterns are SCOPED to emulation/ deliberately.
+# core.ignorecase is true on macOS, so an unscoped *.o or *.prg
+# would also match the tracked AR.PRG / CC1.PRG and the *.O files
+# elsewhere in the tree.
+# ------------------------------------------------------------------
+
+# Hatari's own output
+hatari.cfg
+hatari.nvram
+hatari.prn
+hatari.sav
+hatari.wav
+hatari.avi
+hatari*.log
+*.sav
+grab[0-9][0-9][0-9][0-9].png
+grab[0-9][0-9][0-9][0-9].bmp
+
+# TOS ROMs and disk images — vendor firmware, never commit these
+*.ROM
+*.img
+*.msa
+*.stx
+
+# the emulated C: drive, if -d ever points at emulation/
+emulation/TMP/
+emulation/tmp/
+emulation/l.out
+emulation/x.out
+emulation/full.out
+emulation/*.o
+emulation/*.i
+emulation/*.prg
+emulation/*.ttp
+emulation/*.tos
+emulation/cc[0-9]*
