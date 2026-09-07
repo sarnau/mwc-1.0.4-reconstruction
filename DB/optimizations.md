@@ -1,7 +1,7 @@
 # db optimises nothing — it is the toolchain's independent reader
 
-Read out of `DB.PRG`. Completing the series for all ten binaries; `db` is not
-a compiler pass and transforms no code at all.
+Read out of `DB.PRG`. Part of the eleven-binary series; `db` is not a
+compiler pass and transforms no code at all.
 
 It is in the series because of what it *is*: a **second, independently
 written reader of the object format cc2 writes**, built in the same company

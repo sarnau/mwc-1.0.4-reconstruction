@@ -2,8 +2,8 @@
 
 `ME.TOS` is **ST MicroEMACS V1.3**, a text editor (Conroy's public-domain
 MicroEMACS lineage). It is not a compiler pass, it optimises nothing, and it
-settles nothing about the toolchain. Completing the series for all ten
-binaries with the honest answer.
+settles nothing about the toolchain. Part of the eleven-binary series, with
+the honest answer.
 
 Its role in this repository is entirely different from the other nine, and
 worth stating because `ME/blind-reconstruction.c` is 6,606 lines and it would

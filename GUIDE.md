@@ -578,7 +578,7 @@ place. Written out in `AS/optimizations.md`, `LD/optimizations.md`,
 
 ### db and me are not passes
 
-Completing the count for all ten binaries. **`db` optimises nothing** — but
+Neither is a compiler pass. **`db` optimises nothing** — but
 it is a *second, independently written reader* of the object format cc2
 writes, which is what caught the 5-or-7-byte relocation record that
 `cc2.c` and `cc2-tables.md` both had wrong at `[V]`. Its disassembler tables
@@ -591,6 +591,31 @@ unavailable. `DB/optimizations.md`.
 **`me` is not a tool of this toolchain at all** — it is ST MicroEMACS V1.3,
 and it is the *calibration specimen*: the one binary with ground truth, which
 is what section 0 above scores. `ME/optimizations.md`.
+
+### make optimises nothing either — but its rebuild rule has edges
+
+`make` decides *whether to run a command*, and `make()` (0x001028) tests
+**strictly greater**: equal timestamps mean up to date. With second-grained
+`st_mtime`, a prerequisite and target written inside the same second do
+**not** rebuild. That is the second timestamp contract in this toolchain,
+and it fails in the opposite direction to `ld`'s 150-second `ranlib` window
+— there, moved timestamps cause needless work; here, identical ones cause
+*skipped* work.
+
+Three more things worth knowing before you trust a 1986 build:
+
+- **Its default rules are external files**, `C:\lib\mmacros` and
+  `C:\lib\mactions`, read at startup and suppressed by `-r`. Reading
+  `MAKE.PRG` will never tell you what they contain — only that it loads
+  them. If you are reproducing a build, those two files are part of the
+  input.
+- **A dependency cycle terminates silently.** The visit flag is set *before*
+  recursing and there is no circularity diagnostic anywhere in the binary.
+- **The makefile is searched for on `$PATH`**, not `$LIBPATH`, with a default
+  that begins with an empty element (the current directory) — so a
+  `makefile` in `\bin` is picked up from anywhere.
+
+`MAKE/optimizations.md`.
 
 ### There is no `-O`
 
