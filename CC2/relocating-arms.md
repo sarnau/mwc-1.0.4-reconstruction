@@ -203,3 +203,116 @@ With merging off, cc2 emits the stream **as the merger received it**.
   happened, never *which arm*. Use the shape tests above for that.
 - They are BSS shorts reported by `stats()`. I have **not** verified whether
   they reset per function; assume per compilation unit until you check.
+
+---
+
+# Addendum: after the two experiments came back
+
+Both predictions confirmed on Hatari (variant `D23402040000` vs control
+`D23402000000`): `apply_status_effect`'s hoist survived merge-off with MATCHING
+unchanged at 584 and `extra jump#` at 68 in both runs, so it is `jumps()`;
+`chest_encounter` went MATCHING 355 -> 357 with merge off, i.e. the program's
+entire instruction sequence is present pre-merge and the whole 2-instruction
+gap is grouping.
+
+Two facts I did not have when I wrote the above, both from reading `delabel`
+(0x0009A0) and `sameinsn` (0x000FF4) properly.
+
+## delabel coalesces label RUNS — this is why the fixpoint grinds deeper
+
+`delabel` runs at the **top** of every iteration and does three things:
+
+1. Zeroes every label's refcount. A label outside segment 0 is pinned
+   (`refc++`); inside segment 0 it survives only if a jump reaches it, or if
+   the next node is an `NT_LPTR` or an `NT_INSN` with attr 0x73..0x77.
+2. For every JUMP/LPTR it finds the target label and then
+   **walks forward over adjacent labels to the LAST one in the run**:
+
+       while ((m = lab->n_next) != &nodehead && m->n_type == NT_LABEL)
+           lab = m;
+       n->n_attr = lab->n_attr;  lab->n_refc++;
+
+3. Deletes every label left at refc 0.
+
+`merge` builds exactly such runs — each successful step splices a *new* label
+immediately before the same kept instruction, so repeated merges into one tail
+stack up L1, L3, L4, L5 in front of it. Step 2 retargets every jump to the
+**last** of that run and step 3 deletes the rest.
+
+**Consequence:** the barrier that stopped victim *k* at depth 1 is gone by the
+next iteration, so the next round folds one step deeper. The fixpoint does
+**not** wash out the starting order — it grinds down in list order, one step
+per round, with the same site anchoring throughout.
+
+## sameinsn is what sets the depth
+
+`sameinsn` compares `n_type`; for JUMP/LPTR the target label id and the op; for
+`NT_INSN` the opcode (`n_attr`), `n_nops`, then `sameoperands`. So for the five
+`clear_requester(); print_line_delay(X); goto LAB;` tails the walk is:
+
+    bra LAB   <- starting point, never compared
+    addq.w #2,a7      same  -> folds
+    jsr _print_line_delay  same opcode + same operand -> folds
+    move.w #X,-(a7)   operands DIFFER -> stop
+
+Maximum depth is 2 for every one of the five. The differing immediate is the
+floor, and nothing in the fixpoint can push past it.
+
+## Q4: yes, source order steers it
+
+Three order-sensitive mechanisms, in the order they run each iteration:
+
+- **`crossjump` runs FIRST.** Survivor = the code before `LAB_0001f854`
+  itself. That is sensitive to where the label sits, **not** to the five
+  sites' order among themselves.
+- **`commonseq` runs second.** Survivor = the **earliest** of the five in
+  list order = earliest in **source** order. This is the steerable one.
+- **The label barrier** makes the first victim fold deepest; `delabel`
+  reopens it next round.
+
+So the anchor is the first site in source order, and reordering changes which
+tails become victims.
+
+**The concrete move.** The program makes one 3-way merge at 0x1FA86 fed by
+0x1F984, 0x1FA7A and 0x1FB9E, leaving two singles; ours leaves 0x1F984 out.
+`commonseq` anchors on the earliest site, so put **the site whose tail the
+program keeps first in source order** and the intended feeders after it.
+
+**Diagnostic for a site that refuses to merge at all.** The barrier is tested
+on the victim side too (0x001144). A tail whose walk-back immediately hits a
+label folds at depth 0 and stays a single. If 0x1F984 is a join point with a
+label sitting inside its tail region, that alone explains why it is left out —
+worth checking before reordering anything.
+
+## Q5: which BRA is n, which is p — and one thing you can rule out now
+
+General answer to the C question: **`p` immediately preceding a label means the
+statement textually before that label ends in an unconditional transfer of
+control** — a `goto`, a `break`, a `continue`, a `return` compiled to a branch
+to the epilogue, or the implicit jump at the end of an `if` arm that has an
+`else`. And `q` is a label at the head of the block that *contains* the
+dispatch; the dispatch itself is never `n`, since `jmp (A0)` is not `OP_BRA`.
+
+**What you can rule out without compiling: q is not LAB_000140f6.** You
+describe it as reached by fall-through from the guard. If the guard is
+`if (g_monster_special != MATK_POSSESS) goto LAB_0001459c;` then the node
+immediately before LAB_000140f6 is that **conditional** branch — `NT_JUMP` but
+with a `bcc` op, not `OP_BRA` (0x61). Arm 4b tests `p->n_op == OP_BRA` at
+0x000E46 and would fail. So restructuring around LAB_000140f6 is the wrong
+target, which is very likely what the two regressions were.
+
+**Do not restructure again on a guess.** The predicate is mechanical, so run it
+on the dump you already have. Over cc2's *input* for the function, list every
+`NT_LABEL` (index, id) and every `NT_JUMP` with `op == OP_BRA` (index, target
+id). Then:
+
+    for each bra n, with q = target(n):
+        if index(q) <= index(n): skip            # isafter(n, q) fails
+        p = the record immediately before q
+        if p is not a bra: skip                  # p->n_op == OP_BRA fails
+        if index(target(p)) <= index(q): skip    # isafter(q, target(p)) fails
+        -> this n is the firing site; lab = target(p)
+
+The **first** such `n` in list order is the one that fires, because `jumps()`
+restarts its walk from the head after every change. That table is ~30 lines;
+if you send it I will name `n`, `p`, `q` and `lab` outright.
