@@ -550,6 +550,32 @@ string cpp, cc0, cc1 and cc2 all receive.
 
 **Written out in `CC3/optimizations.md`.**
 
+### as, ld and ar — none of them optimises either
+
+Stated because each is a natural place to look, and all three are the wrong
+place. Written out in `AS/optimizations.md`, `LD/optimizations.md`,
+`AR/optimizations.md`.
+
+- **`as` does NO span-dependent branch relaxation.** Handler 0x001342
+  assembles `bra`/`bcc` as a 16-bit displacement *always* and a `.s` form as
+  8-bit *always*, diagnosing out-of-range rather than growing. So **a `bra.w`
+  where a `bra.s` would reach was chosen by cc2**, not widened here. Its
+  three passes resolve forward references and order areas; sizes are final at
+  the end of pass 0, which is what makes the pass-2 phase-error check
+  meaningful at all.
+- **`ld` does no dead-code or section elimination**, but it **pre-grows the
+  output for 7-byte relocation records and writes 5-byte ones**, leaving
+  trailing slack of exactly `2 x resolved externals` that no header field
+  accounts for — uninitialised stack residue that looks like a section and
+  is not. It allocates commons only under `-d`, and **a common never pulls an
+  archive member** (it is `T_UNDEF` with a *non-zero* value, and the pull test
+  requires `s_value == 0`).
+- **`ar` optimises nothing**; its one computation is the `ranlib.sym`
+  directory, whose offsets are relative to the **end** of that member. `ld`
+  trusts it only if its date is within **150 seconds** of the archive mtime,
+  so a plain file copy produces `outdated ranlib` — a staleness heuristic,
+  not an integrity check.
+
 ### There is no `-O`
 
 Optimisation is unconditional. The only switches are undocumented variant

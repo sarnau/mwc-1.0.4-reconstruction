@@ -34,6 +34,9 @@ the method actually scores (section 0) rather than with what it hopes.
 | Understand cpp's 16-bit `#if` arithmetic, and what macros cost you | **[CPP/optimizations.md](CPP/optimizations.md)** |
 | Know what cc0 folds, and why a folded constant's type surprises you | **[CC0/optimizations.md](CC0/optimizations.md)** |
 | Use cc3 as a viewer for cc1's output (cc2's input) | **[CC3/optimizations.md](CC3/optimizations.md)** |
+| Know why a branch is `.w` and not `.s` (it was not the assembler) | **[AS/optimizations.md](AS/optimizations.md)** |
+| Explain trailing bytes in an `l.out`, or which archive members a link pulls | **[LD/optimizations.md](LD/optimizations.md)** |
+| Understand `outdated ranlib` and the `ranlib.sym` directory | **[AR/optimizations.md](AR/optimizations.md)** |
 | Check something against the vendor's own shipped source | **[header-reconciliation.md](header-reconciliation.md)** |
 
 ## The programs
