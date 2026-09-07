@@ -749,6 +749,37 @@ paper, compare the used-slot sets, and only compile once the prediction
 matches. `Bard's Tale` reached the right offset for one temp by declaration
 order and still went 67 → 94, because the four autos below it cascaded.
 
+### First run the SPAN CHECK — block coalescing is usually the wrong answer
+
+Before reaching for the scope tree, measure **the span of each slot's
+references** — the distance from its first reference to its last. It costs
+no compiles and it discriminates the two explanations:
+
+| span | means |
+|---|---|
+| a large fraction of the function | a **function-scope local**, possibly reused by the source for several values |
+| narrow, clustered | a **block local** (or a cc1 spill) |
+
+`Bard's Tale` ran it on the case above and **falsified the coalescing
+reading**: slots `-0x8`, `-0xa`, `-0xc` had spans of 1896, 1838 and 1868
+bytes in a ~2000-byte function. Those are function-wide. Nothing was
+coalesced; the original simply had **one function-scope variable reused for
+two unrelated values** — a `_ldiv` timer result early, then an array index
+later.
+
+**And cc0 lets you prove that, not just guess it.** `allocauto` gives every
+declared auto its own offset and *never* shares a slot between two
+declarations. Block coalescing only ever puts two locals of **different
+scopes** at one offset. So:
+
+> **Two unrelated values living in one slot with a function-wide span is
+> proof of source-level variable reuse.** No pass in this toolchain can
+> produce it.
+
+That is the converse tool, and it is a positive inference rather than an
+absence: it tells you the original declared *fewer* variables than your
+reconstruction does.
+
 ### String literals are never pooled — do not tidy them
 
 **MWC emits one copy of DATA per string literal in the source, even when two

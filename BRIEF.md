@@ -378,3 +378,33 @@ and the wrong instruction happens to land better".
 
 This is the same failure mode as `[V]` on a claim that was never tested,
 one level up: the number was trusted to mean something it does not mean.
+
+### A reconstruction splits one reused variable into several — and that cascades
+
+1986 source reused variables. One `short` served as a timer result in one
+part of a function and an array index in another, because 16 bytes of frame
+mattered. **A reconstruction will not do that**, in either direction:
+reading the binary, two unrelated uses of one slot look like two unrelated
+variables, so you declare two — and Ghidra will name them separately and
+encourage you.
+
+That is not a cosmetic difference. **Every extra auto shifts every slot
+allocated after it** (`GUIDE.md` section 4), so splitting one variable into
+two cascades through the whole frame and misaligns every later reference.
+`Bard's Tale` measured 27 instructions lost to exactly this, and three
+declaration positions scoring 78 / 70 / 94.
+
+**The test is free.** Compute each slot's reference *span*. A slot whose
+references cover most of the function is a function-scope local; if it also
+holds two values that have nothing to do with each other, the original
+declared **one** variable and reused it — because cc0's `allocauto` never
+shares a slot between two declarations, so no pass in the toolchain can have
+produced that.
+
+**And the stopping criterion.** When the residual is frame-structural, fixing
+one expression perfectly nets nothing. `wait_for_input` had its worst single
+hunk repaired *exactly* — the index became the program's `move -10(a6),d0 /
+addi #-1` and three redundant recomputes collapsed, 506 instructions down to
+494 — and the score moved 67 → 68. **A perfect local fix that nets zero is
+positive evidence that the residual is distributed**, not concentrated, and
+that is the moment to bank it rather than to try the next expression.
