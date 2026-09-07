@@ -576,6 +576,22 @@ place. Written out in `AS/optimizations.md`, `LD/optimizations.md`,
   so a plain file copy produces `outdated ranlib` — a staleness heuristic,
   not an integrity check.
 
+### db and me are not passes
+
+Completing the count for all ten binaries. **`db` optimises nothing** — but
+it is a *second, independently written reader* of the object format cc2
+writes, which is what caught the 5-or-7-byte relocation record that
+`cc2.c` and `cc2-tables.md` both had wrong at `[V]`. Its disassembler tables
+are **unrelated** to cc2's `optab` and cc3's `itab`: do not cross-import.
+And because db is *source-less* (adb/sdb tradition), **nothing in this
+toolchain consumes source-level debug information** — so the DEBUG segment's
+format has a writer and no reader, the one place the two-sided technique is
+unavailable. `DB/optimizations.md`.
+
+**`me` is not a tool of this toolchain at all** — it is ST MicroEMACS V1.3,
+and it is the *calibration specimen*: the one binary with ground truth, which
+is what section 0 above scores. `ME/optimizations.md`.
+
 ### There is no `-O`
 
 Optimisation is unconditional. The only switches are undocumented variant

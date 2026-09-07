@@ -37,6 +37,8 @@ the method actually scores (section 0) rather than with what it hopes.
 | Know why a branch is `.w` and not `.s` (it was not the assembler) | **[AS/optimizations.md](AS/optimizations.md)** |
 | Explain trailing bytes in an `l.out`, or which archive members a link pulls | **[LD/optimizations.md](LD/optimizations.md)** |
 | Understand `outdated ranlib` and the `ranlib.sym` directory | **[AR/optimizations.md](AR/optimizations.md)** |
+| Cross-check the object format against a second, independent reader | **[DB/optimizations.md](DB/optimizations.md)** |
+| Understand what the ME score measures, and why the file is frozen | **[ME/optimizations.md](ME/optimizations.md)** |
 | Check something against the vendor's own shipped source | **[header-reconciliation.md](header-reconciliation.md)** |
 
 ## The programs
