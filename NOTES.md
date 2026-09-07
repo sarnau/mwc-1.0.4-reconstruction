@@ -73,7 +73,7 @@ the intermediate-file vocabulary shared between the passes.
 | Path | What it is |
 |---|---|
 | `README.md` | Front door and router — "what do you want to do" |
-| `GUIDE.md` | **For rebuilding a program compiled with this compiler.** Leads with the measured score (§0), the levers (§4), and what the compiler optimises (§3a) |
+| `GUIDE.md` | **For rebuilding a program compiled with this compiler.** Leads with the measured score (§0), the **triage ladder (§3)**, what the compiler optimises (§3a), and the levers (§4) |
 | `BRIEF.md` | The method, its instruments, and every failure mode this effort hit |
 | `NOTES.md` | This file — status index and open questions |
 
@@ -168,6 +168,25 @@ One per binary, all read out of the binaries. Indexed from `GUIDE.md` §3a.
 | `*/text.bin`, `*/data.bin` | Raw segments |
 | `*/[A-Z]*.PRG` | The original 1986 binaries the whole tree is read from |
 | `scripts/` | The pipeline used |
+
+## Diagnosing a residual — the ladder, and where each rung is written up
+
+Added 2026-09-07 after the Bard's Tale session validated it across four
+functions. All of it costs zero compiles until the last step.
+
+| step | test | answers | detail |
+|---|---|---|---|
+| 1 | re-measure in a clean tree | is the difference real | `CC2/matching-mwc-output.md` |
+| 2 | compile with merging off (`D23400040000`) | codegen vs merge | `GUIDE.md` §3a, "There is no `-O`" |
+| 3 | sum both sides of each hunk | spelling vs relocation | `GUIDE.md` §3 |
+| 4a | **span check** — `link`, `-N(a6)` set, `movem`, gaps | **frame**: the variable set or order | `GUIDE.md` §4, "Frame layout" |
+| 4b | **join count** — fall-through joins *and separately* multiply-targeted labels | **label convergence**: non-isomorphic CFGs | `GUIDE.md` §4, "Making cc2 find the merge" |
+| 4c | both match | **placement**; check `extra jump#` and bank | `CC2/relocating-arms.md` addendum 4 |
+| 5 | only then, a lever | — | `GUIDE.md` §4 |
+
+Step 4b is the one that was missing until today, and fall-through joins alone
+do **not** do it — they were equal (73 = 73) in the function whose
+multiply-targeted labels differed (17 vs 21).
 
 ## The pipeline as five passes
 
@@ -366,6 +385,34 @@ cc2 sends opcode 8 to its catch-all. Suggestive, not proven - settling it
 means reading cc1's writer or cc2's opcode handlers.
 
 ## Still outstanding
+
+- **External validation, 2026-09-07 — the Bard's Tale byte-match session.**
+  Not this project's binaries, but this project's method applied to a real
+  1986 game compiled with this compiler, with the shipped binary as ground
+  truth. Results that bear on the guide:
+  - `tavern`: 8 wrong → **byte-exact**, on the two-part convergence lever
+    (duplicate the shared tail at every arm; put the original's keeper first
+    in list order). First byte-exact result on a function that had been
+    classified "block mover". One reproduction; a second is planned before it
+    is called canonical.
+  - `spidergod`, 131 wrong: frame **identical** to the program, fall-through
+    joins **73 = 73**, multiply-targeted labels **17 vs 21** — label
+    convergence, four sites named by in-degree and position. Restructure
+    pending.
+  - `apply_status_effect`, 13: joins 13 = 13 *and* multi 7 = 7 — pure
+    placement, agreeing with the `extra jump#` verdict from the day before.
+    Two independent criteria agreeing on one function is what makes either
+    usable alone.
+  - `wait_for_input`, 67: frame-structural (the original reused one
+    function-scope variable the reconstruction had split); the one
+    source-reachable hunk was repaired exactly and netted 67 → 68. Banked.
+  - `chest_encounter`, 2: merge grouping — the label-barrier fixpoint. Banked.
+  - Three of this session's predictions were falsified by their measurements
+    and are withdrawn in place: the SUB re-association claim, the `-0xa`
+    block-coalescing reading, and "six dead bytes". Recorded in `GUIDE.md` §0
+    ("What the score does NOT cover") and `BRIEF.md` ("Reading establishes
+    what a pass CANNOT do").
+
 
 - **CC1 — done.** All 141 own functions now have real bodies, `0x0048BA`
   (`putnode`) included. It is genuinely dead code — its only callers are its
