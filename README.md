@@ -30,6 +30,7 @@ the method actually scores (section 0) rather than with what it hopes.
 | Know what the compiler actually optimises, and what it does not | **[GUIDE.md](GUIDE.md)** section 3a |
 | Understand why a block moved, or decide when to stop chasing placement | **[CC2/relocating-arms.md](CC2/relocating-arms.md)** |
 | Read the peephole optimiser transform by transform | **[CC2/peephole.md](CC2/peephole.md)** |
+| Read cc1's tree rewrites, strength reduction and selection | **[CC1/optimizations.md](CC1/optimizations.md)** |
 | Check something against the vendor's own shipped source | **[header-reconciliation.md](header-reconciliation.md)** |
 
 ## The programs

@@ -416,9 +416,23 @@ and or xor lsl asr`, plus ten arms that explicitly *refuse* to fold. Also
   model.
 - **Case keys sorted ascending** (qsort at `0x000592`) before `doswitch()`
   picks jump table vs compare chain.
+- **Strength reduction** (`mulreduce` 0x001090, `log2const` 0x00123E):
+  `x*0` → `0`, `x*2^n` → `x<<n`, and — **unsigned only** — `x/2^n` → `x>>n`
+  and `x%2^n` → `x & (2^n-1)`. A *signed* divide by a power of two is
+  correctly **not** reduced, so a `divs` by 2 in MWC output is real.
+- **Algebraic identities**: `x&0`→`0`; `x+0`/`x-0`/`x|0`/`x^0`/`x<<0`/`x>>0`
+  →`x`; `*&x`→`x`; `&*x`→`x`; `- -x`→`x`; `~~x`→`x`; and a cast or conversion
+  is deleted outright when its operand already has the same type code and
+  width.
+- **Re-association** (`flatten` 0x001526) over a same-op same-type subtree,
+  capped at 20 nodes with `fatal("associative expression too complex")`.
 - Registers are allocated **per expression**, from *both ends* of each pool.
 
-cc1 has **no variant bit that disables any of this.** Its behaviour is fixed.
+**Each of these is written out in `CC1/optimizations.md`** — arms, addresses,
+gates, and the four-step spill fallback.
+
+cc1 has **no variant bit that disables any of this**, and no counters and no
+dump mode either: its optimisation is unconditional *and* unobservable.
 
 ### cc2 — a peephole fixpoint
 
@@ -457,9 +471,14 @@ then `layout()` chooses branch sizes (`bra.s` vs `bra.w`).
 
 ### What it does NOT have
 
-No common-subexpression elimination, no loop-invariant hoisting, no strength
-reduction, no inlining, no cross-statement register allocation, no least-cost
-selection.
+No common-subexpression elimination, no loop-invariant hoisting or any other
+loop transformation, no inlining, no cross-statement register allocation, no
+least-cost selection.
+
+> **CORRECTED.** This list previously included "no strength reduction". That
+> is wrong — cc1 reduces multiply, divide and remainder by powers of two; see
+> section 3a's cc1 entry and `CC1/optimizations.md` §4. What it lacks is
+> anything requiring *dataflow*, which is a different claim.
 
 The structural reason is decisive: **cc2 has no control-flow graph.**
 `merge`, `crossjump`, `commonseq` and both relocating arms walk a doubly

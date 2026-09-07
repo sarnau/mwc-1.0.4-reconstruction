@@ -983,9 +983,13 @@ docast(struct node *p)                          /* 0x000BC4 */
  * 11.  commute() - 0x006CD8                                       [V]
  *
  *  30-entry table at DATA 0x00A4CE indexed by n_op - 0x14, so ops
- *  0x14..0x31.  Exactly ten slots go to the "try to swap" arm at
- *  0x006D04: indices 0, 2, 5, 6, 7 (+, *, &, |, ^) and 20..29 (all ten
- *  comparisons).  Every other slot goes to 0x006DA4, which returns.
+ *  0x14..0x31.  FIFTEEN slots go to the "try to swap" arm at 0x006D04:
+ *  indices 0, 2, 5, 6, 7 (+, *, &, |, ^) and 20..29 (all ten
+ *  comparisons).  The other fifteen go to 0x006DA4, which returns.
+ *
+ *  CORRECTED: this said "exactly ten slots" and then listed fifteen
+ *  indices.  The index list was right, the count wrong - 5 + 10 = 15,
+ *  and the table splits 15/15.  Dumped and counted from data.bin.
  *  That is precisely the set of commutative operators, and it is the
  *  clearest single confirmation that n_op - 0x14 is cc3's opname index.
  * ================================================================== */
