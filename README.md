@@ -22,25 +22,37 @@ the method actually scores (section 0) rather than with what it hopes.
 |---|---|
 | Recover C for a binary built with this compiler | **[GUIDE.md](GUIDE.md)** |
 | Extend this reconstruction, or repeat the method elsewhere | **[BRIEF.md](BRIEF.md)** — the method, the tooling, and the specific mistakes made here |
-| Know what is done and what is not | **[NOTES.md](NOTES.md)** — the per-binary status index |
+| Know what is done and what is not | **[NOTES.md](NOTES.md)** — the status index and open questions |
+| **Know what the compiler optimises, and what it cannot** | **[GUIDE.md](GUIDE.md) §3a** — the index to the eleven docs below |
 | Decode an object file, archive or the pass-to-pass stream | `CC2/cc2-tables.md`, `AR/ar-tables.md`, `CC3/intermediate-format.md` |
+| Decode an `l.out` / `x.out`, including its unsized tail | **[LD/xout-format.md](LD/xout-format.md)** |
 | Know what the compiler does with floating point | **[FLOAT-ABI.md](FLOAT-ABI.md)** |
 | Name the machine opcodes in the intermediate stream | **[opcode-space.md](opcode-space.md)** |
 | Know how much freedom the compiler has per operator | **[operator-rules.md](operator-rules.md)** |
-| Know what the compiler actually optimises, and what it does not | **[GUIDE.md](GUIDE.md)** section 3a |
-| Understand why a block moved, or decide when to stop chasing placement | **[CC2/relocating-arms.md](CC2/relocating-arms.md)** |
-| Read the peephole optimiser transform by transform | **[CC2/peephole.md](CC2/peephole.md)** |
-| Read cc1's tree rewrites, strength reduction and selection | **[CC1/optimizations.md](CC1/optimizations.md)** |
-| Understand cpp's 16-bit `#if` arithmetic, and what macros cost you | **[CPP/optimizations.md](CPP/optimizations.md)** |
-| Know what cc0 folds, and why a folded constant's type surprises you | **[CC0/optimizations.md](CC0/optimizations.md)** |
-| Use cc3 as a viewer for cc1's output (cc2's input) | **[CC3/optimizations.md](CC3/optimizations.md)** |
-| Know why a branch is `.w` and not `.s` (it was not the assembler) | **[AS/optimizations.md](AS/optimizations.md)** |
-| Explain trailing bytes in an `l.out`, or which archive members a link pulls | **[LD/optimizations.md](LD/optimizations.md)** |
-| Understand `outdated ranlib` and the `ranlib.sym` directory | **[AR/optimizations.md](AR/optimizations.md)** |
-| Cross-check the object format against a second, independent reader | **[DB/optimizations.md](DB/optimizations.md)** |
-| Reproduce a 1986 build, or debug a target that will not rebuild | **[MAKE/optimizations.md](MAKE/optimizations.md)** |
-| Understand what the ME score measures, and why the file is frozen | **[ME/optimizations.md](ME/optimizations.md)** |
 | Check something against the vendor's own shipped source | **[header-reconciliation.md](header-reconciliation.md)** |
+| Compile something with the real 1986 toolchain | **[emulation/README.md](emulation/README.md)** — a ~20-second cycle under Hatari |
+
+### Why did the compiler do *that*? — one doc per tool
+
+Each answers "what does this program change about your code", read out of the
+binary. Start from **[GUIDE.md](GUIDE.md) §3a** for the summary.
+
+| Tool | The short answer | Doc |
+|---|---|---|
+| `cpp` | Nothing — but its `#if` arithmetic is **16-bit** where cc0's is 32-bit | [CPP](CPP/optimizations.md) |
+| `cc0` | Constant folding only, and it runs **before** the conversion table | [CC0](CC0/optimizations.md) |
+| `cc1` | Canonicalisation, identities, **strength reduction**, first-fit selection | [CC1](CC1/optimizations.md) |
+| `cc2` | Eight peepholes to a fixpoint — **and two counters that are dead** | [CC2](CC2/peephole.md) |
+| `cc3` | Nothing. It is the **viewer** for cc1's output | [CC3](CC3/optimizations.md) |
+| `as` | Nothing — **no branch relaxation**, so a `bra.w` came from cc2 | [AS](AS/optimizations.md) |
+| `ld` | Nothing, but four decisions — incl. why an `l.out` has trailing bytes | [LD](LD/optimizations.md) |
+| `ar` | Nothing but `ranlib.sym` and its 150-second staleness contract | [AR](AR/optimizations.md) |
+| `make` | Nothing; its rebuild test is **strictly greater**, rules are external files | [MAKE](MAKE/optimizations.md) |
+| `db` | Nothing — the **independent reader** that caught the relocation-record bug | [DB](DB/optimizations.md) |
+| `me` | Not part of the compiler; the calibration specimen | [ME](ME/optimizations.md) |
+
+**Why a block moved**, and when to stop chasing placement:
+**[CC2/relocating-arms.md](CC2/relocating-arms.md)**.
 
 ## The programs
 
@@ -56,7 +68,7 @@ cc2 and cc3 are **alternative back ends over one record stream**, not a chain.
 |---|---|---|---|
 | CPP.PRG | 46 | complete | `CPP/cpp.c` |
 | CC0.PRG | 152 | complete | `CC0/cc0.c` |
-| CC1.PRG | 141 | complete but one dead function | `CC1/cc1.c` |
+| CC1.PRG | 141 | complete — incl. one function that is dead code | `CC1/cc1.c` |
 | CC2.PRG | 115 | complete | `CC2/cc2.c` |
 | CC3.PRG | 35 | complete | `CC3/cc3.c` |
 | AS.PRG | 65 | complete | `AS/as.c` |
@@ -66,8 +78,14 @@ cc2 and cc3 are **alternative back ends over one record stream**, not a chain.
 | DB.PRG | 115 + 8 hidden | complete | `DB/db.c` |
 | ME.TOS | 158 | *deliberately partial* — see below | `ME/blind-reconstruction.c` |
 
-Every `.c` here compiles clean under `gcc -fsyntax-only -Wall`. They are
-**reading aids, not buildable programs**: they name things the binaries do not.
+Every `.c` here compiles with **zero errors** under
+`gcc -fsyntax-only -Wall -Wno-implicit-function-declaration -std=gnu89`. Not
+zero *warnings*: `db.c` emits 433 and `blind-reconstruction.c` 294, almost all
+`-Wdeprecated-non-prototype` — K&R declarations, which are authentic to 1986
+and not defects. Nine of the eleven are at 0 or 1.
+
+They are **reading aids, not buildable programs**: they name things the
+binaries do not.
 
 ## ME is not like the others — do not "finish" it casually
 
@@ -140,6 +158,19 @@ Run from this directory.
 In the one program whose source survives, one function is 60 lines of C of
 which the binary holds 15, and **two entire source files compile to zero
 bytes**. Nothing in a binary hints that they existed.
+
+**The second largest is macro expansion, and it is total.** cpp expands a macro
+by pushing its body onto the same stack `getch()` reads from, so by the time
+cc0 sees anything, a macro invocation and the equivalent hand-written text are
+*the same characters*. `#define MAXPARTY 6` leaves `6` in the binary and
+nothing downstream — not the object, not the debug records, not the strings —
+can tell the difference. See [CPP/optimizations.md](CPP/optimizations.md).
+
+> So a byte-exact reconstruction is evidence about **the compiler's
+> behaviour**, never proof that the source text matched. What *does* survive is
+> file and line provenance, through cpp's `#<line> [<file>]` markers into the
+> debug records — which is why a reconstruction can place code in the right
+> file in the right order while being unable to recover a single macro name.
 
 "Complete reconstruction" therefore means **complete for the configuration that
 was built** — never "this is the source". Comments, local names, macro
