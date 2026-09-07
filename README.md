@@ -29,6 +29,7 @@ the method actually scores (section 0) rather than with what it hopes.
 | Know how much freedom the compiler has per operator | **[operator-rules.md](operator-rules.md)** |
 | Know what the compiler actually optimises, and what it does not | **[GUIDE.md](GUIDE.md)** section 3a |
 | Understand why a block moved, or decide when to stop chasing placement | **[CC2/relocating-arms.md](CC2/relocating-arms.md)** |
+| Read the peephole optimiser transform by transform | **[CC2/peephole.md](CC2/peephole.md)** |
 | Check something against the vendor's own shipped source | **[header-reconciliation.md](header-reconciliation.md)** |
 
 ## The programs

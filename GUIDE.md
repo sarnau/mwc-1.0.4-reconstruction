@@ -434,8 +434,16 @@ The ten counters `stats()` reports are the definitive inventory:
 | extra jump *(two block relocations)* | 0x000D1C, 0x000E0C |
 | cross jump | `crossjump` 0x000FA0 |
 | common sequence | `commonseq` 0x001082 |
-| instruction simplified | — |
-| instruction deleted | — |
+| instruction simplified | **none — counter is dead** |
+| instruction deleted | **none — counter is dead** |
+
+`stats()` reports ten, but only **eight** exist as transforms: 0x00007E80 and
+0x00007E82 have exactly one reference each in `CC2.PRG` — the read in
+`stats()` — so nothing ever increments them and they report zero on every
+input. Vestigial, almost certainly from Coherent's own cc2.
+
+**Each of the eight is written out in `CC2/peephole.md`** — entry conditions,
+addresses, barriers and the ordering consequences between them.
 
 All of it runs to a fixpoint (0x00174A):
 

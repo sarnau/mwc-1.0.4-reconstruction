@@ -63,6 +63,20 @@ short   codelimit;              /* 0x000081D8, initialised to 20000    */
  *  Ten counters in BSS, reported by stats() when the variant asks.
  *  The messages read as "<n> label# deleted" and so on -- the '#' is
  *  where the count is printed, via the "%d " format at 0x007704.
+ *
+ *  TWO OF THE TEN ARE DEAD.  n_simplified (0x00007E80) and
+ *  n_insn_deleted (0x00007E82) have exactly ONE reference each in
+ *  CC2.PRG -- the read in stats(), at 0x0014B6 and 0x0014CA.  Nothing
+ *  increments either, so both report zero on every input.  Vestigial:
+ *  the declarations and the report lines survived from Coherent's own
+ *  cc2 without the transforms.  Verified by listing every reference to
+ *  all ten counter addresses; the other eight each have an increment
+ *  site (six addq.w #1, two passed by address to merge).
+ *
+ *  Also note n_extra_jump has only ONE increment, at 0x000DF4 in arm
+ *  4a's tail; arm 4b reaches it by branching into that tail
+ *  (0x000EC2 -> 0x000DEC).  So the counter cannot attribute a
+ *  relocation to an arm.  See CC2/peephole.md.                     [V]
  * ------------------------------------------------------------------ */
 
 short n_label_deleted;          /* 0x00007E70  label# deleted                */
