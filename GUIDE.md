@@ -398,8 +398,24 @@ local** — there is no dataflow analysis anywhere in the toolchain.
 
 A 45-arm folder at `0x0041A2` (jump table `0x00A45E`): `add sub mul div mod
 and or xor lsl asr`, plus ten arms that explicitly *refuse* to fold. Also
-`sizeof` folded at `0x0030D4`, and enum constants folded to `N_ICON` in
-`symnode()`. cc0 otherwise emits **unlowered** trees.
+`sizeof` folded at `0x0030D4`, enum constants folded to `N_ICON` in
+`symnode()`, and **`?:` with a constant condition drops its dead arm**
+(0x0041E6) — cc0's only dead-code elimination of any kind. cc0 otherwise
+emits **unlowered** trees.
+
+Two things about the folder are worth knowing before you trust a constant in
+MWC output. It runs **before `cvttab`**, so a folded result takes its type
+from the operand *node kinds*: `1+2` is int, `1+2L` is long, `(long)1+2` is
+**not folded at all** (the Cast is in the way), and `1L==2L` leaves cc0 as
+`long 0`. And the multiply/divide/modulus arms **call libc** (0x0098EE,
+0x0098AA, 0x009924) — compile-time arithmetic runs through the same 32-bit
+helpers as run-time arithmetic, because the 68000 has no 32x32 multiply.
+
+There is **no statement-level dead-code elimination**: `while (0) {...}` still
+emits the jump-if-false record and the whole body: cc1's folding and cc2's
+`deadcode()` clean it up two passes later.
+
+**Written out in `CC0/optimizations.md`.**
 
 > cc0 does **not** sort switch case keys. An earlier version of these notes
 > said it did; `cc0.c` carries the correction — cc0 never calls `qsort`, and
@@ -491,6 +507,23 @@ common sequence) and **block relocation** (the two extra-jump arms) — and both
 are driven by *position in the node list*, not by cost. That is why a
 placement residual is usually not steerable from C: see
 `CC2/relocating-arms.md`, and use `extra jump#` as the stopping criterion.
+
+### cc3 — nothing at all
+
+cc3 is the alternative back end that writes `as` source, and it **performs no
+optimisation whatsoever**: all 35 of its own functions are transcribed and
+none rewrites, deletes, reorders, combines or re-sizes an instruction. Branch
+sizes are left to `as`. It is a pure emitter.
+
+What makes it indispensable anyway is that an **unlowered expression tree is
+printed as an indented debug dump, unconditionally, ignoring the emit flag** —
+so cc3 is the viewer for cc1's output, i.e. for cc2's input. Clearing
+`vflags[2] & 0x02` (variant chars 4-5) turns off assembly emission and dumps
+the record stream instead: `D23400000000` dumps where the driver's
+`D23402000000` emits. Note the trap — the dumping variant is the same default
+string cpp, cc0, cc1 and cc2 all receive.
+
+**Written out in `CC3/optimizations.md`.**
 
 ### There is no `-O`
 

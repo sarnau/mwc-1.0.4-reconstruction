@@ -31,6 +31,8 @@ the method actually scores (section 0) rather than with what it hopes.
 | Understand why a block moved, or decide when to stop chasing placement | **[CC2/relocating-arms.md](CC2/relocating-arms.md)** |
 | Read the peephole optimiser transform by transform | **[CC2/peephole.md](CC2/peephole.md)** |
 | Read cc1's tree rewrites, strength reduction and selection | **[CC1/optimizations.md](CC1/optimizations.md)** |
+| Know what cc0 folds, and why a folded constant's type surprises you | **[CC0/optimizations.md](CC0/optimizations.md)** |
+| Use cc3 as a viewer for cc1's output (cc2's input) | **[CC3/optimizations.md](CC3/optimizations.md)** |
 | Check something against the vendor's own shipped source | **[header-reconciliation.md](header-reconciliation.md)** |
 
 ## The programs
