@@ -21,6 +21,7 @@ the method actually scores (section 0) rather than with what it hopes.
 | You want to… | Read |
 |---|---|
 | Recover C for a binary built with this compiler | **[GUIDE.md](GUIDE.md)** |
+| **Your output differs from the program — find out why before touching the source** | **[GUIDE.md](GUIDE.md) §3**, the triage ladder — summarised below |
 | Extend this reconstruction, or repeat the method elsewhere | **[BRIEF.md](BRIEF.md)** — the method, the tooling, and the specific mistakes made here |
 | Know what is done and what is not | **[NOTES.md](NOTES.md)** — the status index and open questions |
 | **Know what the compiler optimises, and what it cannot** | **[GUIDE.md](GUIDE.md) §3a** — the index to the eleven docs below |
@@ -53,6 +54,27 @@ binary. Start from **[GUIDE.md](GUIDE.md) §3a** for the summary.
 
 **Why a block moved**, and when to stop chasing placement:
 **[CC2/relocating-arms.md](CC2/relocating-arms.md)**.
+
+## When your output differs from the program
+
+Do these in order. Every step but the last costs zero compiles, and together
+they say **which of three things** is wrong — each with a different fix.
+
+| | test | if it differs, it is… | then |
+|---|---|---|---|
+| 1 | re-measure in a clean tree | not real | stop |
+| 2 | compile with merging off — variant `D23400040000` | a merge, not codegen | `CC2/relocating-arms.md` |
+| 3 | sum both sides of each hunk | near-equal → *relocation*, not spelling | keep going |
+| 4a | **span check** — `link` size, the `-N(a6)` set, `movem`, gaps | **frame**: the variable set or its order | declare what the original declared — GUIDE §4 |
+| 4b | **join count** — fall-through joins, *and separately* multiply-targeted labels | **label convergence**: the CFGs are not isomorphic | duplicate the shared tail at every arm, put the original's keeper first — GUIDE §4 |
+| 4c | both match | **placement** inside an isomorphic CFG | check `extra jump#`; usually bank it |
+| 5 | only now, a source lever | — | GUIDE §4 |
+
+Two things the ladder settled on real code (a 1986 game, shipped binary as
+ground truth): fall-through joins alone are **not** enough — they were equal
+in the function whose shared labels differed 17 vs 21 — and a perfect fix to
+one hunk that nets zero is *evidence* the residual is distributed, and the
+moment to bank rather than the moment to try the next hunk.
 
 ## The programs
 
