@@ -218,3 +218,64 @@ counters) and cc3 (`0x02` dumps the record stream), **cc1 has no
 variant-controlled behaviour at all** beyond the `-VALIEN` alien-linkage bit.
 0xD65E, 0xD660, 0xD662 and 0xD663 are written by `setvariant` and never read.
 cc1's optimisation is unconditional and unobservable — no counters, no dump.
+
+---
+
+## 9. Branch context (goal 9) — the branch sense is not cc1's to choose
+
+The recurring question from the Bard's Tale byte-match work — "can a source
+rewrite flip an emitted `beq`/`bne` to match the program?" — is answered by
+reading the branch path end to end across all three passes. **The sense is a
+deterministic product of cc0's lowering, cc1's `emit()`, and cc2's fusion, and
+cc1 itself never makes a choice.** [V]
+
+**Stage 1 — cc0 hardwires "jump if false".** `statement()`'s `if` arm
+(`CC0/cc0.c`, case 0xAB) is unconditionally
+
+    l1 = nextlabel();
+    outrecord(22, l1, e);        /* tag 22 = jump to l1 if e is FALSE */
+    statement();                 /* the then-block, emitted INLINE */
+    ... putlab(l1);
+
+Tag 22 is jump-if-false, tag 21 jump-if-true — and **only `do`/`while` back-edges
+use 21**; every `if` and the `while` pre-test use 22. cc0 never inspects the
+condition's operator to pick a sense: the then-block is always inline and the
+branch always skips it when the condition is false.
+
+**Stage 2 — cc1 renders the operator, purely.** `emit()` (0x001F92) in branch
+context (`goal == 9`) folds `x == 0` / `x != 0` down to a test of `x` itself,
+then `if (!sense) cmp = negcmp[cmp - O_EQ]` (negcmp[] at DATA 0x00D25E) and
+emits `goal = cmp - 0x1B`. Selection is a pure function of the tree
+(`selection-determinism.md`), so given cc0's fixed false sense the emitted
+opcode is fixed by the operator alone:
+
+    if (x == 0) { T }   ->  bne  (skip T when x != 0)
+    if (x != 0) { T }   ->  beq  (skip T when x == 0)
+
+**Stage 3 — cc2 re-inverts bare-goto arms.** When the then-block is a lone
+`goto B`, cc0 emits `bcc l1 / bra B / l1:` with `l1` adjacent, and cc2's
+conditional-jump-over-jump pass fuses that to `b!cc B`. So for a bare-jump
+then-block the stage-2 opcode is flipped back regardless of how the source was
+written. (This is why rewriting `if ((f()) == 0) { return K; } goto B;` as
+`if ((f()) != 0) goto B; return K;` is a **no-op**: the first form yields `bne`
+at stage 2; the second yields `beq l1 / bra B` which cc2 fuses back to `bne B`.
+Measured neutral on combat_round, find_last_able_member, 2026-09-07.)
+
+**The consequence.** To flip an emitted branch *while preserving semantics* you
+must change **which arm is inline** — because cc0 always jumps-if-false around
+the inline arm. Where the then-block is inline real code (so cc2 cannot fuse),
+matching the program's sense therefore means negating the `if`/`else` and moving
+the whole arm. In a large function that moves every block after it and cc2's
+block scheduler re-lands on a different fixpoint (measured +46 on
+combat_choose_actions when its top `if (scripted==0 && !party_can_act()) {BIG}
+else {scroll_delay}` was negated to put scroll_delay inline — the top matched
+the program exactly and the rest of the function scrambled).
+
+**So a branch-sense diff in a large function is an epiphenomenon of block
+layout, not an independent, source-reachable bug.** The locally-fusable sites
+(bare-goto then-blocks) cc2 decides deterministically regardless of source;
+the inline-arm sites can only be flipped by moving blocks, which perturbs the
+global layout fixpoint. This closes the old open caveat in
+`selection-determinism.md` ("which ordering cc1 picks is decided in cc1's `if`
+codegen, which is unread"): cc1 picks nothing — cc0's fixed jump-if-false and
+cc2's layout do.
