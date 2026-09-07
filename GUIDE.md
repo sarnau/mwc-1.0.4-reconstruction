@@ -110,6 +110,54 @@ most contamination-sensitive claim here; the attested-only subset is 7/7.**
 If you run a blind exercise: **remove the answers from the environment rather
 than listing paths to avoid.**
 
+### What the score does NOT cover — the other ten binaries
+
+Everything above measures **one** binary, the only one whose source survives.
+For the other ten there is no score and there cannot be one. What exists
+instead is a withdrawal log, and it is not empty.
+
+Mechanically: **90 occurrences of `CORRECTED` / `WITHDRAWN` / `refuted`**
+across the ten binaries' `.c` and `.md` files. That is a *marker* count, not
+a defect count — one correction is usually referenced from several places —
+so read it as "this happens routinely", not as a rate.
+
+**Several of the withdrawn claims had been committed marked `[V]`.** Named,
+each corrected in place with the reasoning that went wrong kept beside it:
+
+| the claim, as committed | what it actually is |
+|---|---|
+| relocation record is 6 or 8 bytes, word type | **5 or 7**, one-byte type — caught by LD, AS and a real `CRTS0.O` |
+| `swap` = 113, `pea` = 114 | reversed; cc3's `opname[]` settles it |
+| cc1's rule index has 80 entries | **56**; entries past 0x4C decode as garbage |
+| `getnode`'s case-5 arm — a `[V]` *body* | both half-word stores aimed at `&p->n_right`, losing the +0x14 value. The C did not do what the machine does |
+| `commute` has "exactly ten" swap slots | **fifteen**; the index list printed beside it was right and the count wrong |
+| the dead `bra` after a dispatch is "six bytes" | **2 or 4**, by branch distance |
+| …and it is dead because of the `dbeq` sentinel | a true fact about a *different* mechanism. The cause is cc2 arm 4b relocating the switch's own jump |
+| `(x - c) - 1` is not re-associated, so it stays two subtractions | cc1 rewrites `x - c` → `x + (-c)` **twenty lines below the line quoted, in the same arm**, so it folds |
+| the ten optimiser counters are "a genuine list of the transformations performed" | **eight**; two are never incremented anywhere |
+| `putword` biases its length by 2 | by **0** |
+| a non-prefix `movem` mask means "not compiled by MWC" | false — downgraded to an observation |
+| cc0 sorts switch case keys | cc1 does; cc0 never calls `qsort` |
+
+**How each was caught, because that is the transferable part.** Not one was
+found by re-reading the same code more carefully. They were caught by:
+
+* **a second, independent reader of the same format** — `db` against `cc2`,
+  `as` against `cc2`, a real object file against both;
+* **transcribing something that had been declared instead of written** —
+  writing `putnode` exposed the defect in `getnode`, exactly as writing AS's
+  stubbed `putbyte`/`putlong` had exposed `putword`'s bias;
+* **dumping a table and counting it** rather than trusting a count in prose;
+* **a peer session with a working emulator** measuring what this session could
+  only read.
+
+> **So `[V]` means "read carefully", not "true".** Section 5a's rule — read
+> both sides of any format — is not a nicety, it is the mechanism that has
+> caught most of the above. And the corollary for anyone quoting section 0's
+> 96.6%: that figure is what reading achieves **where it can be checked**.
+> Where it cannot, the honest figure is unknown, and the withdrawal log is
+> the only evidence available.
+
 ## 0a. Present state of the file, as distinct from the score
 
 Section 0 reports what the blind passes **produced**. This reports what
