@@ -68,25 +68,106 @@ the intermediate-file vocabulary shared between the passes.
 
 ## Contents
 
-| Path | What it is | Confidence |
+### Start here
+
+| Path | What it is |
+|---|---|
+| `README.md` | Front door and router — "what do you want to do" |
+| `GUIDE.md` | **For rebuilding a program compiled with this compiler.** Leads with the measured score (§0), the levers (§4), and what the compiler optimises (§3a) |
+| `BRIEF.md` | The method, its instruments, and every failure mode this effort hit |
+| `NOTES.md` | This file — status index and open questions |
+
+### Reconstructed source, one file per binary
+
+All eleven compile clean with `gcc -fsyntax-only -Wall -std=gnu89`.
+
+| Path | Lines | Confidence |
 |---|---|---|
-| `CC2/cc2.c` | Reconstructed cc2 source | **verified** (see below) |
-| `CC2/jumptables.txt` | cc2's eight jump tables | **verified** |
-| `CC2/tail-merging.md` | The optimiser's tail-merge and jump passes | **verified** |
-| `CC2/pass-scheduler.md` | Pass order, iteration, and the hex variant encoding | **verified** |
-| `CC2/matching-mwc-output.md` | Method for matching MWC output byte-for-byte | derived |
-| `CC3/cc3.c` | Reconstructed cc3 source | **verified** (see below) |
-| `CC3/intermediate-format.md` | The record stream cc3 reads | **verified** |
-| `CC0/tree-nodes.md` | First structural facts on cc0's expression tree | **verified** |
-| `CC0/cc0tok.h` | Keyword → token table as C | **verified** |
-| `CC3/cc3tab.h` | Eight CC3 tables as C arrays | **verified** |
-| `CC0/tables.txt` | Keyword table with addresses | **verified** |
-| `CC3/tables.txt` | All CC3 tables with indices | **verified** |
-| `*/text2.asm` | 68000 disassembly, `addr\|mnemonic\|operands` | mechanical |
-| `*/strings.txt` | DATA strings with load addresses | mechanical |
-| `*/funcmap.txt` | Function map: address, callers, size | mechanical |
-| `*/text.bin`, `*/data.bin` | Raw segments | mechanical |
-| `scripts/` | The pipeline used | — |
+| `CPP/cpp.c` | 2,214 | **verified** — all 46 own functions |
+| `CC0/cc0.c` | 7,238 | **verified** — 152/152 |
+| `CC1/cc1.c` | 6,521 | **verified** — all 141 own functions |
+| `CC2/cc2.c` | 6,056 | **verified** |
+| `CC3/cc3.c` | 1,410 | **verified** — all 35 own functions |
+| `AS/as.c` | 2,959 | **verified** — all 65 |
+| `LD/ld.c` | 1,821 | **verified** — all 53 |
+| `AR/ar.c` | 1,524 | **verified** — all 34 |
+| `MAKE/make.c` | 1,658 | **verified** — all 35 |
+| `DB/db.c` | 6,468 | **verified** |
+| `ME/blind-reconstruction.c` | 6,606 | **the measurement instrument — frozen, do not edit** |
+
+### What each tool optimises — the series
+
+One per binary, all read out of the binaries. Indexed from `GUIDE.md` §3a.
+
+| Path | The short answer |
+|---|---|
+| `CPP/optimizations.md` | Nothing — but its `#if` folder is **16-bit** where cc0's is 32-bit, and macro expansion is where reconstruction loses the most |
+| `CC0/optimizations.md` | Constant folding only, and it runs **before `cvttab`**, so a folded constant's type comes from operand node kinds |
+| `CC1/optimizations.md` | Canonicalisation, algebraic identities, **strength reduction**, and first-fit (not least-cost) selection |
+| `CC2/peephole.md` | Eight live peepholes to a fixpoint — **and two counters that are dead** |
+| `CC3/optimizations.md` | Nothing. It is the viewer for cc1's output |
+| `AS/optimizations.md` | Nothing — **no branch relaxation**, so a `bra.w` came from cc2 |
+| `LD/optimizations.md` | Nothing, but four decisions incl. the pre-grow slack |
+| `AR/optimizations.md` | Nothing but the `ranlib.sym` directory and its 150-second contract |
+| `MAKE/optimizations.md` | Nothing; its rebuild test is **strictly greater**, and its default rules are external files |
+| `DB/optimizations.md` | Nothing — it is the **independent reader** that caught the relocation-record error |
+| `ME/optimizations.md` | Not part of the compiler; the calibration specimen |
+
+### Per-binary reference — tables, decoded
+
+| Path | What it is |
+|---|---|
+| `CPP/cpp-tables.md`, `CC0/cc0-tables.md`, `CC1/cc1-tables.md`, `CC2/cc2-tables.md` | Every static table with address, stride, count, and how the count was established |
+| `CC3/intermediate-format.md` | The record stream cc3 reads |
+| `CC3/expression-stream.md` | The unlowered-tree records |
+| `AS/as-tables.md`, `LD/ld-tables.md`, `AR/ar-tables.md`, `MAKE/make-tables.md`, `DB/db-tables.md` | The same for the tools |
+| `CC0/tree-nodes.md` | cc0's expression tree |
+| `CC0/record-writer.md` | cc0's output side |
+| `CC2/jumptables.txt` | cc2's eight jump tables |
+| `CC0/cc0tok.h`, `CC3/cc3tab.h` | Tables as compilable C |
+| `CC0/tables.txt`, `CC3/tables.txt` | The same with addresses |
+
+### The optimiser, in depth
+
+| Path | What it is |
+|---|---|
+| `CC2/relocating-arms.md` | **The two block-relocating arms**, the tail-merge label barrier, `delabel`'s run-coalescing, the proof that arm 4b fires on every `switch`, and `extra jump#` as a stopping criterion |
+| `CC2/tail-merging.md` | The tail-merge and jump passes |
+| `CC2/pass-scheduler.md` | Pass order, iteration, and the hex variant encoding |
+| `CC1/pattern-table.md` | The 499-rule table — the project's longest-open question |
+| `CC1/selection-determinism.md` | Why selection is first-fit |
+| `CC2/matching-mwc-output.md` | Method for matching MWC output byte-for-byte |
+
+### Formats
+
+| Path | What it is |
+|---|---|
+| `LD/xout-format.md` | `l.out`/`x.out` in full, including the unsized tail and archive member selection |
+| `LD/xout-segments.md` | The nine segments and the two routes into SHRD |
+| `opcode-space.md` | The intermediate stream's opcode numbering |
+| `operator-rules.md` | How much freedom the compiler has per operator |
+| `FLOAT-ABI.md` | `D_floating`, the bias, and the calling convention |
+| `header-reconciliation.md` | The shipped vendor headers against the reconstructions |
+
+### Measurement and harness
+
+| Path | What it is |
+|---|---|
+| `ME/validation-report.md` | The blind reconstruction scored against ground truth |
+| `emulation/README.md` | The Hatari harness — a ~20-second compile-and-read cycle |
+| `emulation/` | Sample programs, their compiled output, and `emulation/profile.msh` |
+
+### Mechanical inputs
+
+| Path | What it is |
+|---|---|
+| `*/text2.asm` | 68000 disassembly, `addr\|mnemonic\|operands` |
+| `*/strings.txt` | DATA strings with load addresses |
+| `*/funcmap.txt` | Function map: address, callers, size — **size is an upper bound** |
+| `*/libc-map.txt` | Which bundled libc routine sits where |
+| `*/text.bin`, `*/data.bin` | Raw segments |
+| `*/[A-Z]*.PRG` | The original 1986 binaries the whole tree is read from |
+| `scripts/` | The pipeline used |
 
 ## The pipeline as five passes
 
@@ -247,8 +328,19 @@ Three findings:
 - **The optimiser keeps ten counters** and will report them (`stats`,
   0x00140C): labels deleted, dead instructions deleted, jump to a jump,
   conditional jump over a jump, jump to next instruction, extra jump, cross
-  jump, common sequence, instruction simplified, instruction deleted. A
-  genuine list of the peephole transformations this compiler performed.
+  jump, common sequence, instruction simplified, instruction deleted.
+
+  > **CORRECTED — it is not a list of ten transformations, it is eight.**
+  > This entry used to call it "a genuine list of the peephole
+  > transformations this compiler performed". `n_simplified` (0x00007E80) and
+  > `n_insn_deleted` (0x00007E82) have **exactly one reference each** in
+  > `CC2.PRG` — the read in `stats()` — so nothing increments them and they
+  > report zero on every input. They are vestigial declarations and report
+  > lines from Coherent's own cc2, and they are named for precisely the
+  > local-rewrite peephole (immediate folding, addressing-mode combining,
+  > `tst` elimination) that this build **does not have**. Every one of the
+  > eight live transforms works at label, jump or block level. Written out
+  > transform by transform in `CC2/peephole.md`.
 - **"8087 item" appears in cc2's diagnostics.** There is no 8087 on an Atari
   ST - that is an Intel x87 coprocessor. So this back end was shared with
   Mark Williams' MS-DOS and Coherent products, one source tree covering both
@@ -286,7 +378,18 @@ means reading cc1's writer or cc2's opcode handlers.
   `getnode`'s own case-5 arm had a transcription defect it exposed (both
   half-word stores were aimed at `&p->n_right`, losing the +0x14 value), now
   fixed; and the unreachable `bra` at `0x004922` turns out to be an **MWC
-  codegen signature** rather than anything in the source — see below.
+  codegen signature** rather than anything in the source.
+
+  > **And its origin is now known.** That dead `bra` is the switch's *own*
+  > forward jump to its dispatch (cc1 tag 16's `emitjump`), relocated by
+  > cc2's extra-jump arm 4b, which moves the dispatch up into that jump's
+  > slot and retargets the jump to `breaklab` — stranding it above the case
+  > bodies. Confirmed empirically by a peer session on a guard-less
+  > five-case switch. Two corrections came with it: the branch is **2 or 4
+  > bytes** by distance, not the "six" first recorded, and the original
+  > explanation (a `dbeq` sentinel supplying the default) was a true fact
+  > about a different mechanism. See `CC2/relocating-arms.md` addendum 3 and
+  > `GUIDE.md` §"A dead `bra` after every switch dispatch".
 
   > **`xform()` is now complete.** It was listed as "partial in a few guard
   > conditions" — the `needcall` guards, which decide when cc1 gives up and
