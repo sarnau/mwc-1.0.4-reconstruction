@@ -270,3 +270,68 @@ the read alone.
 nothing, so branch-size churn is invisible in the counters. It is what makes
 the stranded jump after a switch dispatch 2 bytes in a small function and 4
 in a large one.
+
+---
+
+## For anyone building a jumps()/merge simulator — the verified rule set
+
+A peer session (Bard's Tale) built a merge-off simulator over a cc3 dump of
+cc2's input and drove it to **95 of 95 functions reproducing cc2's object
+order exactly**, with every one of cc2's own counters matching to the digit
+(jump-to-jump 73, cond-over-jump 80, jump-to-next 47, extra jump 69, dead
+instructions 27). The object was the arbiter throughout, and it corrected
+this document twice on the way. The rule set that got there:
+
+1. **`decrefc` unlinks at zero, in-walk** (§3 above). Deleted jumps decref
+   their targets in T2, T3, 4a, 4b and `deadcode`. Without this: 74/95.
+2. **4a/4b: splice first, refcount/delete last.** Deleting first unlinks the
+   anchor label mid-splice.
+3. **`deadcode` walks the live list.** A snapshot walk follows a killed
+   `bra`'s stale `n_next` into reachable code.
+4. 4a geometry: the block *including its trailing labels* goes before `lab`;
+   `n` takes `p`'s slot after the body. A naive `[block][n][lab]` loops.
+5. `isafter` strict; T1 no-restart with in-walk collapse to a run's last
+   label; T2/T3 conditions exact; round order as in "The schedule".
+
+### merge, for the same purpose
+
+Runs **after `jumps()` and before `deadcode()`** in each round — cross jump
+first, then common sequence — and **every successful step sets `changed`**,
+so a merge forces another full round.
+
+**`sameinsn` (0x000FF4).** Types must match. For `NT_JUMP`/`NT_LPTR`: the
+target label id (`n_attr`), and for jumps the op. For `NT_INSN`: the opcode
+(`n_attr`), then `n_nops`, then **`sameoperands` (0x000444): all ten bytes
+of every operand — `o_mode`, `o_sym`, `o_disp` — compared exactly, no
+masking, no tolerance.** Same variable through two addressing modes: not
+equal. Two distinct symbols with equal values: not equal.
+
+**`merge(keep, victim, counter)` (0x001104).** Loop:
+
+    keep = keep->n_prev;   if sentinel / NT_LABEL / NT_LPTR -> return 1
+    victim = victim->n_prev; same test                       -> return 1
+    if (!sameinsn(keep, victim))                             -> return 1
+    keep = getlabel(keep);   if 0 -> return 0 (abandon the whole pass)
+    rehome(victim, keep->n_next)
+    if victim is JUMP/LPTR with a target: decrefc(victim->n_target)
+    victim <- { type NT_JUMP, attr = keep->n_attr, sym 0, target = keep,
+                op OP_BRA, nops 0 }         /* rewritten IN PLACE */
+    (*counter)++; changed++
+
+Note the keep-side barrier is tested **before the victim is stepped**, and
+`NT_SEG` is *not* a barrier (a type mismatch stops it anyway).
+
+**`getlabel(n)` (0x000F36).** If `n` is already a label: `increfc`, return
+it. Otherwise allocate a fresh label, `n_attr = newlabel()` (20001 upward),
+`refc = 1`, and **splice it immediately before `n`**. Every successful step
+therefore plants a new label in front of the surviving instruction; the next
+step's `keep->n_prev` lands on the node *before* that label.
+
+**Keep rules, fixed, no tie-break.**
+`crossjump`: for every unconditional `bra` `n` with a resolved target, in
+list order, `merge(n->n_target, n)`. `commonseq`: for every unconditional
+`bra` `first` whose target is a label, in list order; inner cursor `later`
+from `first->n_next` to the end, every `bra` to the same label:
+`merge(first, later)`. Both cursors are plain `n_next` walks over the live
+list; a rewritten victim is now a `bra` to a *new* label and never
+re-matches.
