@@ -596,3 +596,82 @@ from the shipped binary than the buggy one did. Written up as a method-level
 caution in `BRIEF.md` — "An instruction-match score can reward a semantically
 WRONG source" — because it applies to every reconstruction scored this way,
 not just to cc2.
+
+---
+
+# Addendum 7: what 4b moves, exactly — and the one test that stops it at a site
+
+## The motion is a SWAP of two adjacent blocks
+
+With `n` the forward `bra`, `q = n->n_target`, `p = q->n_prev` (also a
+forward `bra`) and `lab = p->n_target`, write the list as
+
+    X   n   B   p   q   C   lab           B = [n->next .. p->prev]
+                                          C = [q .. lab->prev]
+
+The six pointer writes at 0x000E6A..0x000E90 produce
+
+    X   C   n'  B   lab                   n' = n retargeted to lab; p deleted
+
+So **B and C exchange places.** Two true readings of that, and it matters
+which one you are looking at:
+
+* "the block ending in the `bra` before the target label moves to just before
+  that `bra`'s target" — that is **B**, landing in front of `lab`;
+* "the block starting at the target label moves up into the early `bra`'s
+  slot" — that is **C**, and this is the one that *hoists* something (a
+  dispatch, a `return 1` block) above material that used to precede it.
+
+The stranded `n'` sits between them, now a `bra lab` — which after `deadcode`
+is the dead branch after every switch dispatch (`GUIDE.md` §4).
+
+## The test the original's layout defeats is `isafter(q, p->n_target)`
+
+To stop 4b at a given `q`, you do **not** need `q`'s predecessor to be a
+non-`bra`. The four entry tests are conjunctive, and the cheapest one to
+break is the last:
+
+    isafter(q, p->n_target)         /* 0x000E54 */
+
+`isafter(from, to)` walks `n_next` from `from`; if it hits the sentinel
+before `to`, it returns 0. So **if `p` branches BACKWARD — to a label that
+sits textually before `q` — 4b does not fire at `q`, no matter that `p` is an
+unconditional `bra`.**
+
+Worked, on the peer session's `apply_status_effect`: the program's `return 1`
+label (0x1459C) is preceded by the death block's `beq 0x14150`, and
+**0x14150 < 0x1459C** — the shared wiped-out block sits *earlier* in the
+function. That backward direction is what protects the label, not the fact
+that the surviving instruction is conditional.
+
+## Why "make the predecessor conditional" cannot work — the race
+
+The natural attempt is to end the death arm with `if (x == 0) goto WIPED;` so
+that cc2's conditional-jump-over-jump fusion leaves a `beq WIPED` in front of
+the label. It does not work, and the reason is ordering inside one `jumps()`
+walk:
+
+* cc0 emits that `if` as `bne l1 / bra WIPED / l1:` (tag 22 around the
+  inline arm).
+* Fusion (transform 2) fires **when the walk reaches the `bne`** — near the
+  *end* of the function.
+* 4b fires **when the walk reaches the early `bra`** — near the *start*.
+
+`jumps()` walks head to tail and restarts on every change. It reaches the
+early `bra` first, tests 4b there, and at that moment `q->n_prev` is still
+the unfused `bra WIPED` — an `OP_BRA`. If `WIPED` is forward of `q`, 4b fires
+before fusion ever gets its turn. **Only the direction of that `bra` can save
+the site, because that is the only test evaluated before the race is lost.**
+
+## So the source condition is positional, not syntactic
+
+The shared block that the death arm branches to must be **textually before
+the label 4b would otherwise hoist**. In the program, `WIPED` (0x14150) is laid
+out right after the dispatch and before the case arms; the `return 1` label is
+far below it. A reconstruction that places the wiped block *after* the
+`return 1` turns the death arm's branch forward and hands 4b the site.
+
+Paper check before compiling: for every forward `bra` whose target label's
+predecessor is a `bra`, is *that* `bra`'s target before or after the label?
+Before → 4b passes over it. After → it fires, and the block at the label moves
+up into the early `bra`'s slot.
