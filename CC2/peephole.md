@@ -98,9 +98,24 @@ Chase the target chain. From `q = n->n_target`, walk `p`:
 Then **`p = p->n_prev`** and, if that differs from `q`, retarget: `decrefc(q)`,
 `increfc(p)`, `n->n_attr = p->n_attr`, `n->n_target = p`.
 
-Two details worth having. The back-up by one is what lands the new target on
-the *last label of the run* the forward walk had stepped past. And the
-`r != p->n_prev` guard stops the chase following a branch to its own
+Three details a simulator must get right.
+
+* **It does not restart.** Transform 1 retargets `n` in place, bumps
+  `changed`, and **falls through to transform 2 on the same node** (the
+  cached `t` is unchanged). Transforms 2, 3, 4a and 4b all restart from the
+  head; this one does not.
+* **It applies to `NT_LPTR` as well as `NT_JUMP`** (0x000C0C/0x000C14).
+* **It collapses stacked labels inside the walk.** The chase starts at
+  `p = q`, and `q` is a label, so the first step always skips it; it keeps
+  skipping every adjacent label, then backs up one — landing on the **last
+  label of the run**. So a `bra L178` in front of `L178: L154: L153: L152:`
+  is retargeted to `L152` *during* `jumps()`, before `delabel` gets its next
+  turn. Refcounts move live via `decrefc`/`increfc`. The now-unreferenced
+  labels are **not** deleted here — only `delabel` phase 3 does that, at the
+  top of the next round — so `q->n_prev` for a later 4b test is still a
+  label until the round ends.
+
+And the `r != p->n_prev` guard stops the chase following a branch to its own
 successor, which transform 3 exists to delete.
 
 ---
