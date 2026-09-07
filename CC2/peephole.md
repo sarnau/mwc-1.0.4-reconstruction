@@ -335,3 +335,79 @@ from `first->n_next` to the end, every `bra` to the same label:
 `merge(first, later)`. Both cursors are plain `n_next` walks over the live
 list; a rewritten victim is now a `bra` to a *new* label and never
 re-matches.
+
+---
+
+## The simulator, reader-side: what the fixpoint looks like, and what the object corrected
+
+Material supplied by the Bard's Tale session that built and validated the
+simulator (merge-off 95/95, 5/5 counters; merge-on 95/95, 7/7 counters).
+Quoted rather than paraphrased where it is theirs.
+
+### The shape of the fixpoint — `apply_status_effect`, per round
+
+    MERGE-OFF
+      round 1:  T1=11  T2=3  4a=3  4b=2  dead=5   labdel=21
+      round 2:  4b=1
+      round 3:  quiet — converged
+
+    MERGE-ON
+      round 1:  T1=11  T2=3  4a=3  4b=2  crossjump=6  commonseq=3  dead=13  labdel=27
+      round 2:  T1=1   T3=1  dead=1  labdel=4
+      round 3:  quiet — converged
+
+**`jumps()` does almost everything in round 1.** Round 2 is a single
+trailing 4b (merge-off), or — merge-on — the labels the merge planted being
+coalesced by `delabel` phase 2 at the top of the round, which lets one more
+T1 and one more T3 fire. That is the label-barrier grind, one step deeper
+per round, seen in counters. (Their `labdel` counts in-walk unlinks *and*
+phase-3 deletions, so it reads high against cc2's single figure; not a
+behaviour difference.)
+
+### The three corrections, in the order the object forced them
+
+Two were to this document's reading; the third was the builder's own bug.
+Recorded that way, in their words:
+
+> **a. 4a geometry** *(this document's reading).* Object fact: the kill loop
+> must become `beq L151 / add $1,-2(a6) / bra L149`. My first
+> `[block][n][lab]` reading made an infinite loop and deadcode ate the
+> increment. Correct: the moved block (trailing labels included) goes before
+> `lab` and `n` takes `p`'s slot AFTER the body, so the body falls into
+> `bra test`.
+>
+> **b. `decrefc` unlinks at zero, in-walk** *(this document's reading; it was
+> transcribed correctly in `cc2.c` and mis-remembered from `delabel`).*
+> Three object facts: `refresh_all_cast_rows` keeps L929 and drops L927 after
+> 4a's back-edge delete; `apply`'s `bne L150 / L10008: bra L151 / L150:`
+> fuses to `beq L151` with `add` right after, which needs L10008 gone before
+> the walk reaches the `bne` in round 1; and `combat_round` only goes exact
+> with it. 74/95 → 95/95.
+>
+> **c. `deadcode` must walk the LIVE list** *(the builder's bug, not the
+> reading).* Object fact: a stale-snapshot walk followed a killed `bra`'s
+> `n_next` into reachable code and deleted `apply`'s POSSESS `beq` — that
+> single bug was the entire `apply` + `combat_choose_actions` residual.
+> General lesson for the next builder: never walk a snapshot in list-surgery
+> code.
+
+### What it settled, per function
+
+| function | verdict from the simulator |
+|---|---|
+| `apply_status_effect` | placement **closed at 6**; the 6 are content — the `return 1` spelling and a two-copy cross-jumped wiped tail |
+| `combat_choose_actions` | ~all placement, plus one `movem` d3 register variable |
+| `combat_round` | placement, plus `item` at `-2(a6)` and one `ext.l` |
+| `spidergod` | label convergence — joins 73 = 73, multiply-targeted 17 vs 21 |
+
+None finished; the all-at-once arm reconstruction is the remaining work, and
+the simulator makes each attempt a stream edit rather than a build.
+
+### Where the code is
+
+As of this writing it lives in the builder's ephemeral session scratchpad
+(`cc2sim.py`, `compare.py`, `streamlab.py`, `runall2.py`) and **is not in this
+tree.** Whether a copy is preserved here, next to `cc2.c` with this file as
+its spec, is a decision for the owners of both sessions — it has been
+surfaced to both. Until then, the spec above plus "For anyone building a
+simulator" is sufficient to rebuild it; the builder did so from those alone.
