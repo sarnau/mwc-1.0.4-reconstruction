@@ -390,3 +390,74 @@ stops it:
 
 Note this **confirms the earlier ruling-out**: `q` is L10009@#615, not
 LAB_000140f6, whose predecessor is the guard's *conditional* branch.
+
+---
+
+# Addendum 3: 4b fires on EVERY switch, and that is the correct layout
+
+## The proof that it is intrinsic
+
+Two unconditional emissions, one in each front-end pass.
+
+**cc0, the `switch` statement (0x0072xx, `cc0.c` ~5814):**
+
+    outrecord(16, 0, e);        /* switch expression */
+    ...
+    breaklab = nextlabel();
+    statement();                /* the whole switch body */
+    putjump(breaklab);          /* <-- UNCONDITIONAL, no guard of any kind */
+    ...
+    putbyte(17);                /* the dispatch record */
+    ...
+    putlab(breaklab);           /* the end label, AFTER the dispatch */
+
+**cc1, tag 16 (`cc1.c` ~590):**
+
+    lab = newlabel();  swstack[swdepth++] = lab;
+    gen(p, 7, 0, 0);            /* the selector into d0 */
+    emitjump(lab);              /* <-- UNCONDITIONAL jump to the dispatch */
+
+and tag 17 emits the dispatch label with `outlabel()` and **no branch of its
+own** before it.
+
+So for every switch statement, without exception:
+
+| 4b needs | supplied by | conditional? |
+|---|---|---|
+| `n` = forward `OP_BRA` to `q` | cc1 tag 16 `emitjump(lab)` | **no** |
+| `q` = a label | cc1 tag 17 `outlabel()` | **no** |
+| `p = q->n_prev` is `OP_BRA` | cc0's `putjump(breaklab)` | **no** |
+| `isafter(q, p->n_target)` | `putlab(breaklab)` comes *after* tag 17 | **no** |
+
+**All four entry tests hold for every switch cc0 compiles. 4b fires on every
+one of them. No C-level shape avoids it** — not case order, not `default:`,
+not the join point. `n` cannot be removed (tag 16 always emits it) and `p`
+cannot be made a non-branch (cc0 always emits it, even when the last case
+already left, which is why an unreachable `bra` sits there).
+
+## But the result is the normal layout, not a pessimisation
+
+Working the pointer writes on the real indices — X=#290, n=#291,
+cases=#292..#613, p=#614, q=#615, dispatch+table=#616..#634, lab=L162@#635:
+
+    after:  #290 | q #615 | #616..#634 | n(#291, retargeted to L162)
+                 | #292..#613 | L162 #635
+
+i.e. **selector, dispatch, then the case bodies.** The guard (#283..#286) is
+*before* `n`, so it stays ahead of the dispatch. 4b turns MWC's
+"jump forward to a dispatch parked after the case bodies" into
+"dispatch here, fall straight into it" — which is what any sane code
+generator emits, and it leaves **guard-then-dispatch**.
+
+So 4b is not a defect, and if the shipped binary was built by this same cc2
+its switches went through the same transform.
+
+## This also explains the orphan `bra` after every `jmp (a0)`
+
+The former `n`, retargeted to `breaklab` and stranded after the dispatch, is
+**exactly** the unreachable `bra` documented in `GUIDE.md` as "six dead bytes
+after every sparse switch". It is the switch's original forward jump, relocated
+by 4b and left unreachable because the dispatch now falls in from above. That
+independently explains both the count (27 of 31 decodable dispatches) and why
+it always targets the end of the switch — and the 4 exceptions should be
+switches where one of 4b's tests failed.
