@@ -432,7 +432,35 @@ solely through a function pointer.
 3. **Classify the residue by shape.** Sum the two sides of each diff hunk
    separately: near-equal totals mean *relocation* — the same instructions in
    different places — and no spelling fix will touch it.
-4. **Only then reach for a lever.**
+4. **Run the two structural tests, in this order, before any lever.** Both
+   cost zero compiles and together they partition a relocation residue into
+   three causes with three different fixes:
+
+   | test | compares | if it differs, the residue is | fix |
+   |---|---|---|---|
+   | **span check** | `link` size, the set of `-N(a6)` offsets, the `movem` mask, and gaps | **frame** — the variable set or its order | declare what the original declared (§4, "Frame layout") |
+   | **join count** | fall-through joins, *and separately* multiply-targeted labels with their in-degrees | **label convergence** — the CFGs are non-isomorphic | the `tavern` recipe (§4, "Making cc2 find the merge") |
+   | both match | — | **placement** inside an already-isomorphic CFG | usually bank it; check `extra jump#` |
+
+   Worked, on the same day, on two functions:
+
+   * `spidergod`, 131 wrong: frame **identical** (link −4, slots {2,4}, no
+     gaps, no `movem`) — so not a cascade. Fall-through joins **73 = 73**,
+     but multiply-targeted labels **17 vs 21**: four surplus shared labels on
+     the reconstruction's side. Convergence. Each of the four was then named
+     by in-degree and position — one join where the original carries three
+     arms separately to a call, three `goto`-shared tails the original had
+     duplicated.
+   * `apply_status_effect`, 13 wrong: joins **13 = 13** *and* multi-target
+     **7 = 7**. Convergence matches, so its 13 is pure placement inside one
+     `switch` — and it was banked correctly the day before on the `extra
+     jump#` criterion.
+
+   The join count is the test that separates "the block mover did it" from
+   "the source joins control flow somewhere else". Fall-through joins alone
+   are **not** enough — they were equal in the case that differed.
+
+5. **Only then reach for a lever.**
 
 ---
 
@@ -796,6 +824,29 @@ scope tree.** But because the rule is exact, you can lay out both frames on
 paper, compare the used-slot sets, and only compile once the prediction
 matches. `Bard's Tale` reached the right offset for one temp by declaration
 order and still went 67 → 94, because the four autos below it cascaded.
+
+### Making cc2 find the merge — the two-part convergence lever
+
+When the join count says the CFGs differ, the fix is not to move a block; it
+is to give cc2 the *same* merge decision the original's compiler made. Both
+halves follow from the survivor rules in `CC2/relocating-arms.md`, and
+`tavern` went from 8 wrong to **byte-exact** on them:
+
+1. **Duplicate the shared tail at every arm.** Where your source funnels
+   several arms through one `goto`-shared tail, write the tail out at each
+   arm instead. `commonseq` then sees identical tails branching to the *same*
+   label and merges them itself — and because it is cc2's merge, the
+   resulting layout is the original's.
+2. **Put the original's keeper first.** `commonseq`'s survivor is the
+   **earliest** branch in list order, fixed, no preference. Read which copy
+   the program kept (its block sits where the merged tail lives) and make
+   that arm first in source order — often by reading a late `bcs`/`bcc` to
+   a far block as an `else` arm and restructuring to `if`/`else`.
+
+Half (1) restores the label identity `sameinsn` needs; half (2) picks the
+survivor. Either alone is neutral. `spidergod` needs the same recipe at four
+sites plus one arm re-routed, all at once — see §3 step 4 for why one at a
+time cannot work.
 
 ### First run the SPAN CHECK — block coalescing is usually the wrong answer
 

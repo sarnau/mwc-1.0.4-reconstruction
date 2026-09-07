@@ -476,3 +476,23 @@ addi #-1` and three redundant recomputes collapsed, 506 instructions down to
 494 — and the score moved 67 → 68. **A perfect local fix that nets zero is
 positive evidence that the residual is distributed**, not concentrated, and
 that is the moment to bank it rather than to try the next expression.
+
+### Two searches that return zero for things you know exist
+
+Both happened in one week, both silently, both to a count that then went into
+a table. A zero from a search is evidence about the search first.
+
+* **`"\$$a"` in a double-quoted shell string.** `$$` is the shell PID, so
+  every one of ten counter addresses "had no references" — including the
+  eight `stats()` demonstrably reads. Single-quote the pattern or build it in
+  Python.
+* **Matching `'0x%x'` against zero-padded disassembly.** A target rendered as
+  `0x0002841a` does not contain `0x2841a`, so a join-point count comes back
+  with **zero** multiply-targeted labels and looks like a clean CFG. Parse the
+  address **numerically** on both sides before comparing. (Reported by the
+  Bard's Tale session; it cost one wrong column in a table that was
+  otherwise right.)
+
+The tell is the same each time: a result of exactly zero where the mechanism
+guarantees at least one. Treat that as a failed search until proven
+otherwise, never as a finding.
