@@ -708,6 +708,47 @@ below, and **nothing downstream can undo them**:
 Before reaching for anything below, check whether the difference you are
 chasing is one of these, because no amount of back-end coaxing will move it.
 
+### Frame layout is a lever, and it is computable without compiling
+
+Stack-slot offsets are decided entirely in cc0 and the rule is short enough
+to predict a whole frame on paper. Two sessions have now lost instructions to
+slot cascades, so compute before you compile.
+
+**Allocation** (`allocauto`, cc0 0x0001EC, the arithmetic at 0x006B52):
+
+    framesize -= tsize1(s);            /* running, negative, decreasing */
+    if (framesize & 1) framesize--;    /* round DOWN to even */
+    if (framesize >= 0) error("not addressible");
+    s->s_value = framesize;
+
+So an auto lands at −(sum of every preceding auto's size in the same and
+enclosing scopes, each allocation rounded down to even, + its own size).
+
+**Blocks share slots.** `savelocals` (0x000160) pushes `framesize` *and*
+`regmask`; `restlocals` (0x00019C) pops both back. So **two blocks neither of
+which encloses the other get the same offsets** — real slot coalescing, and
+it is block-scoped register allocation too. A *nested* block's autos allocate
+from the enclosing offset **downward**: a nested temp goes *below* an
+occupied outer slot, never *into* it.
+
+**And the frame does not grow for it.** cc0's `putautos` emits a tag-10
+record whenever the size changes — including on block *exit*, when it shrinks
+— and it is **not** a high-water mark (`maxframe` there means "last written").
+cc1's `doframe()` folds every tag 10 it reads into its *own* `maxframe`, a
+**running max**, and `doepilog()` emits one final tag 10 per function. So the
+`link` displacement is the **maximum over all blocks** and `savedregs` the OR
+of their masks. Two sibling blocks each holding one local cost one slot, not
+two.
+
+**The consequence worth acting on.** To make two locals share offset `-N`,
+both must sit in sibling (non-nesting) blocks, and the autos of *all*
+enclosing scopes must total exactly `N − sizeof(local)`. That is not
+reachable by declaration order in a flat function: **it needs the original's
+scope tree.** But because the rule is exact, you can lay out both frames on
+paper, compare the used-slot sets, and only compile once the prediction
+matches. `Bard's Tale` reached the right offset for one temp by declaration
+order and still went 67 → 94, because the four autos below it cascaded.
+
 ### String literals are never pooled — do not tidy them
 
 **MWC emits one copy of DATA per string literal in the source, even when two
