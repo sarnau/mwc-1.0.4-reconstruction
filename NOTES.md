@@ -416,8 +416,12 @@ means reading cc1's writer or cc2's opcode handlers.
     a copy here remains an open decision for both sessions' owners. It has
     also *disproved* a lever: the arm negation on `combat_choose_actions`
     simulates to 45 → 91, matching the real build's 43 → 89 — cc2's genuine
-    fixpoint, not a cascade — so that function's residual is a global
-    search, not a sum of local arm choices.
+    fixpoint, not a cascade. Applying the ladder bound then reclassified it in
+    seconds: frame differs (one surplus slot at −26; the earlier "missing
+    `movem` d3 regvar" was a diff artefact, struck) *and* multi-target
+    labels 15 vs 13 — so it is **frame + convergence first, then an
+    enumerable arm search**, the same three-rung reconstruction as
+    `spidergod`, and the +46 was a lever applied on the wrong rung.
   - `wait_for_input`, 67: frame-structural (the original reused one
     function-scope variable the reconstruction had split); the one
     source-reachable hunk was repaired exactly and netted 67 → 68. Banked.

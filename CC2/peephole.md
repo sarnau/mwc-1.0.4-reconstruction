@@ -396,7 +396,7 @@ Recorded that way, in their words:
 | function | verdict from the simulator |
 |---|---|
 | `apply_status_effect` | placement **closed at 6**; the 6 are content — the `return 1` spelling and a two-copy cross-jumped wiped tail |
-| `combat_choose_actions` | ~all placement, plus one `movem` d3 register variable |
+| `combat_choose_actions` | **reclassified** — frame + convergence first, then an enumerable arm search. Span check: both `link -26`, both save d3 (the earlier "one `movem` d3 register variable" was a diff-position artefact of the layout, not a missing regvar — struck); the real frame difference is one surplus `-N(a6)` slot at −26. Join count: fall-through 37 = 37, multiply-targeted **15 vs 13** — two surplus shared labels, the same shape as `spidergod`. So the inline-arm search is premature until those two rungs are satisfied, which is exactly why the naive arm negation cascaded +46: it was operating on the wrong rung |
 | `combat_round` | placement, plus `item` at `-2(a6)` and one `ext.l` |
 | `spidergod` | label convergence — joins 73 = 73, multiply-targeted 17 vs 21 |
 
@@ -411,9 +411,15 @@ identical.** So the +46 was never a build cascade or a measurement artefact;
 it is cc2's genuine fixpoint for the negated source. The naive arm-inline
 lever provably does not reach the program's layout on that function, and its
 residual is a **global-fixpoint difference, not a sum of local arm choices**.
-Reaching it is a *search* for the input stream cc2 maps to the program — a
-millisecond check per candidate, but the arrangement is unknown and the
-obvious guesses fail. In the builder's words: the tool's value is proving
+Reaching it is a *search* — but a bounded one, and the ladder bounds it. cc2
+is deterministic, its input is cc0's output, and cc0's output is fixed by
+source *structure*, so the candidates are source structures, not streams, and
+the determinants are the ladder's three rungs. Applied to this function the
+bound gives a precise diagnosis (see the verdict above): frame and join count
+both differ, so the arm search is premature and the +46 was a lever applied
+on the wrong rung. Once span check and join count match the program, the
+search collapses to inline-arm assignments alone — one per `if`/`else`, few
+enough to enumerate through the simulator rather than guess. In the builder's words: the tool's value is proving
 un-reachability cheaply as much as finding wins — it killed in seconds a lever
 that had cost a Hatari build each to reject.
 
