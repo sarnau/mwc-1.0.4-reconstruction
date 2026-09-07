@@ -407,9 +407,12 @@ means reading cc1's writer or cc2's opcode handlers.
   - **A `jumps()`/`merge` simulator now exists and is validated both ways**
     against cc2's own output: merge-off 95/95 functions with 5/5 counters
     exact, merge-on 95/95 with **7/7** exact. It corrected this tree three
-    times with the object as arbiter. See `GUIDE.md` §2, "The sixth
-    instrument", and `CC2/peephole.md`. It lives in the peer's tree, not
-    here.
+    times with the object as arbiter — twice on the reading (4a geometry,
+    in-walk `decrefc`), once on the builder's own `deadcode` walk. Per-round
+    counters, the corrections with their object facts, and per-function
+    verdicts are in `CC2/peephole.md`, "The simulator, reader-side". The
+    code is in the peer's ephemeral scratchpad, **not in this tree**;
+    preserving a copy here is an open decision for both sessions' owners.
   - `wait_for_input`, 67: frame-structural (the original reused one
     function-scope variable the reconstruction had split); the one
     source-reachable hunk was repaired exactly and netted 67 → 68. Banked.
