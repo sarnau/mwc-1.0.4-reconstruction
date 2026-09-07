@@ -49,13 +49,34 @@ Overflow is `fatal("associative expression too complex")`.
 Anything else — **`-` included** — gets one attempt at `foldconst()` on that
 single node and stops.
 
-> **The trap this creates.** `(x - 0x2f) - 1` is **not** re-associated, and
-> `foldconst` fails because the left operand is not a constant, so it
-> compiles as **two subtractions**. But `x + (-0x2f) + (-1)` *is* in the
-> associative set, so `flatten` collects the leaves and folds the constants
-> to `-0x30` — one subtraction. Two spellings of the same arithmetic, and
-> which one collapses depends entirely on whether the operator is in that
-> five-member set.
+> **WITHDRAWN, and why it was wrong.** An earlier version of this note said
+> `(x - 0x2f) - 1` is not re-associated and therefore "compiles as two
+> subtractions". **It does not** — it folds to `x - 0x30`, measured on real
+> hardware by the Bard's Tale session.
+>
+> The reason is twenty lines further down the *same* `simpl` arm I had
+> quoted, at **0x000F30**: cc1 canonicalises **`x - c` into `x + (-c)`**
+> whenever the right operand is an `L_ICON` and either its type is not
+> unsigned or its value is >= 0 —
+>
+>     p->n_op--;                                   /* 0x15 SUB -> 0x14 ADD */
+>     p->n_type = 2;                               /* the sum is retyped S16 */
+>     *(short *)&r->n_left = - *(short *)&r->n_left;
+>     goto again;
+>
+> so by the time `pass0` looks at the tree there is no `SUB` left. Both
+> subtractions become additions, `O_ADD` **is** in the associative set,
+> `flatten` collects the leaves and the constants fold to `-0x30`.
+>
+> **The lesson is about reading, not about cc1:** I quoted the `x-0`
+> identity from the top of this arm and stopped, then reasoned about `SUB`
+> from the associative-set test alone. The arm rewrites the operator before
+> that test is ever reached. Finish the arm.
+
+So the associative set genuinely is five operators — but **subtraction of a
+constant never reaches it as subtraction**, which makes the set effectively
+cover `-` by a constant too. Subtraction of a non-constant is not
+re-associated.
 
 Leaf ordering is a stable insertion with two exceptions that stop it moving
 address arithmetic (0x0015FC): the walk back stops if the incoming node is
