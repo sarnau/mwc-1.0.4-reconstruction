@@ -4610,8 +4610,18 @@ walknode(struct node *p, struct node *parent, void (*f)())
  *  decoded mechanically carry it (90 dispatches exist; the other 59
  *  build the table pointer in a form the sweep did not match, and the
  *  4 exceptions were not chased).  Anyone decompiling MWC output
- *  should expect these 6 dead bytes after every sparse switch and not
- *  try to account for them in the source.                          [V]
+ *  should expect this dead branch after every sparse switch and not
+ *  try to account for it in the source.  It is 2 bytes (bra.s) or 4
+ *  (bra.w) by distance - both of cc1's own are bra.w, 4 bytes.  An
+ *  earlier version of this note said "6 dead bytes", which was wrong
+ *  (probably a conflation with the 6-byte switch-table entry).
+ *
+ *  ORIGIN, established later with CC2: it is the switch's OWN forward
+ *  jump to the dispatch (cc1 tag 16's emitjump), relocated by cc2's
+ *  extra-jump arm 4b at 0x000E0C, which moves the dispatch up into
+ *  that jump's slot and retargets the jump to breaklab - stranding it
+ *  above the case bodies.  Confirmed empirically on a guard-less
+ *  five-case switch.  See CC2/relocating-arms.md.                 [V]
  *
  *  Tail merging is visible throughout: the op-1/7/8/9 arm at 0x004926
  *  jumps into the middle of the null-pointer arm (0x0048CC) to share

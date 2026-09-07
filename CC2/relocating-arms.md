@@ -455,8 +455,9 @@ its switches went through the same transform.
 ## This also explains the orphan `bra` after every `jmp (a0)`
 
 The former `n`, retargeted to `breaklab` and stranded after the dispatch, is
-**exactly** the unreachable `bra` documented in `GUIDE.md` as "six dead bytes
-after every sparse switch". It is the switch's original forward jump, relocated
+**exactly** the unreachable `bra` documented in `GUIDE.md` as the dead `bra`
+after every sparse switch (2 or 4 bytes by distance, not the "six" that
+note originally claimed). It is the switch's original forward jump, relocated
 by 4b and left unreachable because the dispatch now falls in from above. That
 independently explains both the count (27 of 31 decodable dispatches) and why
 it always targets the end of the switch — and the 4 exceptions should be

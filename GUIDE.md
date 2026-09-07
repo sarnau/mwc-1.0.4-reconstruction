@@ -800,24 +800,47 @@ is a hypothesis, not a transcription** — the same shape as AS's stubbed
 `putbyte`/`putlong`, whose write-up exposed a bias bug in the `putword` they
 were supposedly symmetric with.
 
-### Six dead bytes after every sparse switch — a recognition rule
+### A dead `bra` after every switch dispatch — a recognition rule
 
 If you are decompiling MWC output, expect an **unreachable `bra` to the end
 of the switch immediately after the dispatch `jmp (a0)`**, and do not try to
-account for it in the source. The sparse-switch emitter plants it
-unconditionally, and it is dead because the dispatch loop already delivers
-the default: the loop is bounded by `dbeq`, so a no-match run falls out with
-`a0` pointing at the last table entry's address, and that entry is a sentinel
-whose key duplicates the lowest real key and whose address is the default
-arm. The `bra` therefore has no path into it.
+account for it in the source. **It is 2 bytes (`bra.s`) or 4 bytes (`bra.w`)
+depending on the distance to the switch's end label** — the two in cc1 are
+both `bra.w`, 0x00477C→0x004780 and 0x004922→0x004926.
+
+> **CORRECTED.** This section previously said "six dead bytes" and explained
+> the deadness by the dispatch loop's `dbeq` sentinel supplying the default.
+> Both were wrong. Six was probably a conflation with the 6-byte switch-table
+> entry (word key + long address). And the sentinel is a real fact about the
+> dispatch loop but has nothing to do with why *this* branch exists.
+
+**Where it actually comes from.** It is the switch's *own* forward jump,
+relocated. cc1 tag 16 emits `emitjump(lab)` to reach a dispatch that cc0 and
+cc1 park *after* the case bodies; cc2's extra-jump arm 4b (0x000E0C) then
+moves the dispatch up into that jump's slot, retargets the jump to
+`breaklab`, and leaves it stranded above the case bodies — unreachable,
+because the dispatch now falls in from above and `jmp (a0)` never falls
+through. The transform is what turns MWC's "jump forward to a dispatch at the
+end" into the ordinary "dispatch first, fall into it".
+
+**It fires on every switch.** All four of 4b's entry tests are supplied
+unconditionally — `n` by cc1's `emitjump`, `q` by tag 17's `outlabel`, `p` by
+cc0's unconditional `putjump(breaklab)`, and the forward-ness of `p`'s target
+by `putlab(breaklab)` coming after the dispatch. No C-level shape avoids it.
+See `CC2/relocating-arms.md`.
+
+**Confirmed empirically**, by a peer session with a working Hatari setup, on a
+five-case switch with no guard, no `if` and no `goto`: cc1's output has
+`bra L10001` / cases / `L10001: dispatch`, and cc2's output has the dispatch
+first followed by a stranded `bra.s L2` — 2 bytes there, because the distance
+is short. cc2 reported "1 extra jump".
 
 Measured across the five compiled binaries: of the 90 `jmp (a0)` dispatches,
 **31 had tables my sweep could decode mechanically, and 27 of those 31 carry
 the orphan.** The other 59 build the table pointer in a form the sweep did
-not match, and the 4 exceptions were not chased — so read this as "the normal
-case, with a known unexamined remainder", not as a universal law. `getnode`
-(orphan at 0x00477C) and `putnode` (0x004922) were both verified by hand
-against their own decoded tables.
+not match — so read this as "the normal case, with a known unexamined
+remainder". The 4 exceptions should be switches where one of 4b's tests
+failed. `getnode` (0x00477C) and `putnode` (0x004922) were verified by hand.
 
 ## 6. Method, if you extend this
 
