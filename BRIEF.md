@@ -252,6 +252,74 @@ these it is — "the mechanism can do X", "this artefact did X", "this artefact
 did not do X". They are three different sentences and only the first is about
 the tool.
 
+### Reading establishes what a pass CANNOT do; only running establishes what it DID
+
+The section above is about how to phrase a claim. This one is about which
+instrument can settle it, and it came out of a long exchange with a peer
+reconstruction that had a working emulator while this session did not — so
+every claim got sorted into "I read it" or "they measured it" automatically.
+The split was stark enough to be worth a rule.
+
+**Claims that reading settles.** A statement about what code *exists* — a
+pass's capability, or the absence of one — is decidable from the binary, and
+every one of these held:
+
+* *No common-subexpression elimination anywhere.* Provable structurally:
+  cc1 gets one expression tree at a time, `struct reg` has no field that can
+  record what a register holds, and `gen()` resets the store list per
+  expression. Nothing to build a CSE on.
+* *No local-rewrite peephole in cc2.* All eight live transforms work at
+  label/jump/block level, and the two counters named for such a pass are
+  never incremented.
+* *Arm 4b fires on every `switch`.* All four of its entry conditions are
+  supplied unconditionally by cc0 and cc1.
+
+Note the shape: each is an **absence, or a universal**. Both are settled by
+reading *all* the relevant code, and both are falsifiable by a single
+counter-example — which is why they are worth stating.
+
+**Claims that only running settles.** A statement about which of several
+possible behaviours actually fired on a particular input is not decidable by
+reading, however well you know the mechanism. These mostly failed:
+
+* Which arm relocated a specific block — right, but only after the peer
+  supplied the record indices, and wrong the first time on a mis-read index.
+* Whether a slot was block-coalesced or a reused function-scope local — I had
+  just *confirmed* the coalescing mechanism, and applied it to a case where
+  the evidence did not support it. A span measurement falsified it in
+  minutes.
+* Whether a hunk was placement or content — I asserted content without
+  running the search I had just written down, on a hunk that contained the
+  disproof.
+
+The failure mode is specific: **a freshly confirmed mechanism goes looking
+for a home.** Knowing exactly how something *can* work makes it much easier
+to believe it *did*.
+
+**And a category that is neither, which must not hide behind this rule.**
+Some of my failures were simply careless reading, fully knowable from the
+source:
+
+* I predicted `(x - 0x2f) - 1` compiles as two subtractions. cc1 rewrites
+  `x - c` into `x + (-c)` **twenty lines below the line I had quoted, in the
+  same arm**, so it folds. I quoted the top of an arm and reasoned about the
+  rest.
+* I wrote "six dead bytes" for an instruction that is 2 or 4.
+* I explained a dead branch by a `dbeq` sentinel — a true fact about a
+  different mechanism. Right instruction, wrong reason.
+
+None of those needed an emulator. Do not let "only running settles it"
+absorb them: **finish the arm, count the bytes, and check that your
+explanation is about the thing you are explaining.**
+
+**The working rule.** State capability claims from the code and commit to
+them. State behaviour-on-an-input claims as priors, explicitly labelled, with
+the measurement that would settle them — and prefer a prediction that
+*forbids* something, so a single measurement can kill it. When you have no
+instrument, say so; a peer with one is worth more than another hour of
+reading, and the division of labour is not a weakness of the method but the
+shape of it.
+
 ### Prefer a prediction that forbids something to one that estimates something
 
 When you have a mechanism and want to test it, the strongest test is one whose
