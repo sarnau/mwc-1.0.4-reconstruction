@@ -203,6 +203,20 @@ are vestigial — almost certainly transforms that existed, or were planned, in
 Coherent's own cc2, whose declarations and report lines survived into the
 Atari port without the code.
 
+> **If you are hunting a local-rewrite peephole, this is why you cannot find
+> it.** "instruction simplified" and "instruction deleted" are exactly the
+> names you would give immediate folding, addressing-mode combining or `tst`
+> elimination. cc2 *reports* both and *implements* neither. **Every one of
+> the eight live transforms works at label, jump or block level**, and the
+> only one that touches an instruction's operation at all is branch
+> inversion through `revcc` (§4), which changes a condition code and nothing
+> else.
+>
+> **Consequence for diffing:** an in-place instruction *replacement* — a
+> different opcode, a different immediate, a different addressing mode —
+> **can never be a cc2 peephole.** It came from cc1's selection (499 rules,
+> first-fit) or from the source. See `CC1/optimizations.md`.
+
 Verified by listing every reference to all ten counter addresses in the
 disassembly: the other eight each have an increment site (six `addq.w #1`,
 two passed by address to `merge`) plus their read in `stats()`; these two have

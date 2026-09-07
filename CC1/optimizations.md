@@ -44,6 +44,19 @@ Collects a maximal same-operator, same-type subtree into two arrays —
 tiles (`link` displacement 0xBA = 12 saved + 20 + 20 pointers + 14 scalars).
 Overflow is `fatal("associative expression too complex")`.
 
+**The associative set is exactly `+ * & | ^`** (the test at 0x00136C is
+`op != O_ADD && op != O_MUL && op != O_AND && op != O_OR && op != O_XOR`).
+Anything else — **`-` included** — gets one attempt at `foldconst()` on that
+single node and stops.
+
+> **The trap this creates.** `(x - 0x2f) - 1` is **not** re-associated, and
+> `foldconst` fails because the left operand is not a constant, so it
+> compiles as **two subtractions**. But `x + (-0x2f) + (-1)` *is* in the
+> associative set, so `flatten` collects the leaves and folds the constants
+> to `-0x30` — one subtraction. Two spellings of the same arithmetic, and
+> which one collapses depends entirely on whether the operator is in that
+> five-member set.
+
 Leaf ordering is a stable insertion with two exceptions that stop it moving
 address arithmetic (0x0015FC): the walk back stops if the incoming node is
 `O_ADDR` and the resident leaf has `n_op >= 5`, or if both are `O_IND`. So
