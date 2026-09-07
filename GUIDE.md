@@ -379,11 +379,107 @@ solely through a function pointer.
    effort came from stale build directories and isolated probes, not from bad
    reasoning. See "Measure in context" in `CC2/matching-mwc-output.md`.
 2. **Compile with merging off.** Splits code-generation differences from
-   merge differences.
+   merge differences. Variant `D23400040000` — see section 3a, "There is no
+   `-O`", for why this is the only real off switch.
 3. **Classify the residue by shape.** Sum the two sides of each diff hunk
    separately: near-equal totals mean *relocation* — the same instructions in
    different places — and no spelling fix will touch it.
 4. **Only then reach for a lever.**
+
+---
+
+## 3a. What this compiler actually optimises
+
+Read out of the binaries, not assumed. Two facts shape everything else: the
+optimisation is **split across two passes**, and it is **almost entirely
+local** — there is no dataflow analysis anywhere in the toolchain.
+
+### cc0 — constant folding, and nothing else
+
+A 45-arm folder at `0x0041A2` (jump table `0x00A45E`): `add sub mul div mod
+and or xor lsl asr`, plus ten arms that explicitly *refuse* to fold. Also
+`sizeof` folded at `0x0030D4`, and enum constants folded to `N_ICON` in
+`symnode()`. cc0 otherwise emits **unlowered** trees.
+
+> cc0 does **not** sort switch case keys. An earlier version of these notes
+> said it did; `cc0.c` carries the correction — cc0 never calls `qsort`, and
+> `casecmp` is cc1's, at `0x0005F4`.
+
+### cc1 — canonicalisation, then pattern-matched selection
+
+- **`simplify()`** (`0x000918`): normalise, then two re-scan walks.
+- **`commute()`**: swaps operands by addressing-mode class, falling back to
+  comparing `n_cost` (a complexity metric maintained bottom-up). This is what
+  manoeuvres an addressable operand into the position the rule table wants.
+- **Selection** from 499 rules x 14 bytes — and it is **first-fit, not
+  least-cost** (`CC1/pattern-table.md`). Rule *order* is the entire cost
+  model.
+- **Case keys sorted ascending** (qsort at `0x000592`) before `doswitch()`
+  picks jump table vs compare chain.
+- Registers are allocated **per expression**, from *both ends* of each pool.
+
+cc1 has **no variant bit that disables any of this.** Its behaviour is fixed.
+
+### cc2 — a peephole fixpoint
+
+The ten counters `stats()` reports are the definitive inventory:
+
+| optimisation | site |
+|---|---|
+| label deleted | `delabel` 0x0009A0 |
+| dead instruction deleted | `deadcode` 0x000B38 |
+| jump to a jump | 0x000C8C |
+| conditional jump over a jump *(branch inversion)* | 0x000CE8 |
+| jump to next instruction | 0x000D14 |
+| extra jump *(two block relocations)* | 0x000D1C, 0x000E0C |
+| cross jump | `crossjump` 0x000FA0 |
+| common sequence | `commonseq` 0x001082 |
+| instruction simplified | — |
+| instruction deleted | — |
+
+All of it runs to a fixpoint (0x00174A):
+
+    do { changed = 0;
+         delabel(); jumps();
+         if (!(vflags3 & 0x04)) { crossjump(); commonseq(); }
+         deadcode();
+    } while (changed);
+
+then `layout()` chooses branch sizes (`bra.s` vs `bra.w`).
+
+### What it does NOT have
+
+No common-subexpression elimination, no loop-invariant hoisting, no strength
+reduction, no inlining, no cross-statement register allocation, no least-cost
+selection.
+
+The structural reason is decisive: **cc2 has no control-flow graph.**
+`merge`, `crossjump`, `commonseq` and both relocating arms walk a doubly
+linked node list by `n_prev`/`n_next`, and `isafter()` is a literal forward
+walk of that list. There is no successor, predecessor or liveness notion
+anywhere in the pass.
+
+So the only two substantial optimisations are **tail merging** (cross jump +
+common sequence) and **block relocation** (the two extra-jump arms) — and both
+are driven by *position in the node list*, not by cost. That is why a
+placement residual is usually not steerable from C: see
+`CC2/relocating-arms.md`, and use `extra jump#` as the stopping criterion.
+
+### There is no `-O`
+
+Optimisation is unconditional. The only switches are undocumented variant
+bits, and there are exactly two worth knowing:
+
+| variant bit | effect |
+|---|---|
+| `0x7D47 & 0x04` (chars 6-7) | **skip cross jump and common sequence** |
+| `0x7D45 & 0x04` (chars 2-3) | **report the ten counters** |
+
+Against the driver's usual `D23400000000` those are `D23400040000` and
+`D23800000000`. The first is the compiler's only real "off" switch and the
+single most useful instrument in this whole guide for splitting a
+code-generation difference from a merge difference — step 2 of the triage
+above depends on it.
 
 ---
 
