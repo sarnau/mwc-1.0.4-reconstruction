@@ -403,11 +403,28 @@ Recorded that way, in their words:
 None finished; the all-at-once arm reconstruction is the remaining work, and
 the simulator makes each attempt a stream edit rather than a build.
 
+**And one lever it disproved, which is the other half of its value.** The
+top-of-function arm negation on `combat_choose_actions` (put `scroll_delay`
+inline, the big block in the `else`) had measured 43 → 89 in a real Hatari
+build. Modelled directly in the cc2 input stream and simulated: **45 → 91 —
+identical.** So the +46 was never a build cascade or a measurement artefact;
+it is cc2's genuine fixpoint for the negated source. The naive arm-inline
+lever provably does not reach the program's layout on that function, and its
+residual is a **global-fixpoint difference, not a sum of local arm choices**.
+Reaching it is a *search* for the input stream cc2 maps to the program — a
+millisecond check per candidate, but the arrangement is unknown and the
+obvious guesses fail. In the builder's words: the tool's value is proving
+un-reachability cheaply as much as finding wins — it killed in seconds a lever
+that had cost a Hatari build each to reject.
+
 ### Where the code is
 
-As of this writing it lives in the builder's ephemeral session scratchpad
-(`cc2sim.py`, `compare.py`, `streamlab.py`, `runall2.py`) and **is not in this
-tree.** Whether a copy is preserved here, next to `cc2.c` with this file as
-its spec, is a decision for the owners of both sessions — it has been
-surfaced to both. Until then, the spec above plus "For anyone building a
-simulator" is sufficient to rebuild it; the builder did so from those alone.
+**Preserved, durably, in the Bard's Tale repository** at
+`recreated/tools/cc2sim/` (commit `adc27a2`): `cc2sim.py`, `compare.py`,
+`streamlab.py`, `validate.py` and a README that names this file as the
+authoritative spec and the code as the instrument. That copy is on its
+owner's real disk, independent of any scratchpad and of any decision about
+this tree. **It is not in this tree.** Whether a copy also lands here, next
+to `cc2.c`, remains a decision for the owners of both sessions. Either way,
+the spec above plus "For anyone building a simulator" is sufficient to
+rebuild it — the builder did so from those alone.

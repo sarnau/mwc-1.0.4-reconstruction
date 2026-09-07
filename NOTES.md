@@ -411,8 +411,13 @@ means reading cc1's writer or cc2's opcode handlers.
     in-walk `decrefc`), once on the builder's own `deadcode` walk. Per-round
     counters, the corrections with their object facts, and per-function
     verdicts are in `CC2/peephole.md`, "The simulator, reader-side". The
-    code is in the peer's ephemeral scratchpad, **not in this tree**;
-    preserving a copy here is an open decision for both sessions' owners.
+    code is preserved durably in the Bard's Tale repo
+    (`recreated/tools/cc2sim/`, commit `adc27a2`), **not in this tree**;
+    a copy here remains an open decision for both sessions' owners. It has
+    also *disproved* a lever: the arm negation on `combat_choose_actions`
+    simulates to 45 → 91, matching the real build's 43 → 89 — cc2's genuine
+    fixpoint, not a cascade — so that function's residual is a global
+    search, not a sum of local arm choices.
   - `wait_for_input`, 67: frame-structural (the original reused one
     function-scope variable the reconstruction had split); the one
     source-reachable hunk was repaired exactly and netted 67 → 68. Banked.
