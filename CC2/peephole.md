@@ -110,10 +110,28 @@ Three details a simulator must get right.
   skipping every adjacent label, then backs up one — landing on the **last
   label of the run**. So a `bra L178` in front of `L178: L154: L153: L152:`
   is retargeted to `L152` *during* `jumps()`, before `delabel` gets its next
-  turn. Refcounts move live via `decrefc`/`increfc`. The now-unreferenced
-  labels are **not** deleted here — only `delabel` phase 3 does that, at the
-  top of the next round — so `q->n_prev` for a later 4b test is still a
-  label until the round ends.
+  turn. Refcounts move live via `decrefc`/`increfc` — **and `decrefc`
+  unlinks the label the moment its count reaches zero** (0x000984
+  `subq.w #1,$14(a5)` / `bne` / `jsr delnode`). So the orphaned labels of a
+  stacked run vanish *as T1 retargets past them*, in-walk, and `q->n_prev`
+  for a later 4b test in the same walk is already whatever preceded the run.
+
+  > **CORRECTED.** This note first said the orphaned labels "are not deleted
+  > here — only `delabel` phase 3 does that". Wrong, and my own `decrefc`
+  > transcription said so. The Bard's Tale session's simulator forced it with
+  > three object facts (a back-edge label gone after 4a; a `bne/bra/lab`
+  > triple fused with the middle label already absent; `combat_round` only
+  > reproducing with in-walk unlink). `delabel` phase 3 is the *second*
+  > deletion path, for labels that lose their last reference between walks.
+
+* **Deleting a jump cascades.** `delnode` (0x000904) calls `rehome`, then
+  **if the node is `NT_JUMP` or `NT_LPTR` with a target, `decrefc`s that
+  target** (0x000938) before unlinking — so a T2/T3/4a/4b deletion can take
+  the target label with it in the same call. This is why 4a and 4b do their
+  pointer splice first and the refcount traffic last: 4b's `increfc(lab)` at
+  0x000EAA precedes `delnode(p, lab)` at 0x000EC2, so `lab`'s count is net
+  unchanged and it is never unlinked mid-splice. A simulator that orders
+  these the other way deletes its own anchor.
 
 And the `r != p->n_prev` guard stops the chase following a branch to its own
 successor, which transform 3 exists to delete.
