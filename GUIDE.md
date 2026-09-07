@@ -386,6 +386,32 @@ the archiver's `swapl` routine read from its disassembly, and by parsing a real
 any file this toolchain produces and your 32-bit fields come out as nonsense,
 this is why.
 
+### The sixth instrument: a validated `jumps()`/`merge` simulator
+
+Not in this tree — it lives with the Bard's Tale reconstruction — but it is
+the instrument this project never had, and its existence changes what a
+placement residual costs to diagnose: **a source shape can be tested against
+cc2's layout in milliseconds instead of a Hatari build per guess.**
+
+It is a faithful re-implementation of cc2's optimiser round over a cc3 dump
+of cc2's input (`CC2/peephole.md`, "For anyone building a simulator"),
+validated the only way that counts — **against cc2's own output**:
+
+| mode | functions reproducing cc2's object order | cc2's printed counters |
+|---|---|---|
+| merge off (`D23400040000`) | **95 / 95** of `combat.c` | 5 of 5 to the digit |
+| merge on | **95 / 95** | **7 of 7** to the digit — jump-to-jump 75, cond-over-jump 89, jump-to-next 47, extra 68, dead 174, cross 104, common 43 |
+
+Two things follow. First, **the semantics in `CC2/peephole.md` and
+`CC2/relocating-arms.md` are now confirmed by a second implementation that
+reproduces the object**, which is a stronger warrant than reading — and it
+earned that warrant by *correcting* the reading three times on the way (4a's
+geometry, in-walk `decrefc`, and the label barrier's mechanism). Second, the
+triage ladder's last rung is no longer "bank it": a placement residual can be
+swept to its floor and the remainder classified as tail *content*.
+`apply_status_effect` went 13 → **6** that way, and the 6 are spelling — the
+`return 1` form and a two-copy cross-jumped tail — not layout.
+
 ### The fifth instrument: `scripts/prologue.py`
 
 Run it **first**, on the whole binary, before reading any function body:

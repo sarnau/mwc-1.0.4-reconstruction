@@ -399,10 +399,17 @@ means reading cc1's writer or cc2's opcode handlers.
     joins **73 = 73**, multiply-targeted labels **17 vs 21** — label
     convergence, four sites named by in-degree and position. Restructure
     pending.
-  - `apply_status_effect`, 13: joins 13 = 13 *and* multi 7 = 7 — pure
-    placement, agreeing with the `extra jump#` verdict from the day before.
-    Two independent criteria agreeing on one function is what makes either
-    usable alone.
+  - `apply_status_effect`, 13 → **6**: joins 13 = 13 *and* multi 7 = 7 —
+    placement, agreeing with the `extra jump#` verdict from the day before —
+    then swept to its floor by the simulator (below). The remaining 6 are
+    tail **content** (the `return 1` spelling, a two-copy cross-jumped
+    tail), not layout. The placement question on this function is closed.
+  - **A `jumps()`/`merge` simulator now exists and is validated both ways**
+    against cc2's own output: merge-off 95/95 functions with 5/5 counters
+    exact, merge-on 95/95 with **7/7** exact. It corrected this tree three
+    times with the object as arbiter. See `GUIDE.md` §2, "The sixth
+    instrument", and `CC2/peephole.md`. It lives in the peer's tree, not
+    here.
   - `wait_for_input`, 67: frame-structural (the original reused one
     function-scope variable the reconstruction had split); the one
     source-reachable hunk was repaired exactly and netted 67 → 68. Banked.
