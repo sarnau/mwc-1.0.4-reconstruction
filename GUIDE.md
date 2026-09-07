@@ -394,6 +394,31 @@ Read out of the binaries, not assumed. Two facts shape everything else: the
 optimisation is **split across two passes**, and it is **almost entirely
 local** — there is no dataflow analysis anywhere in the toolchain.
 
+### cpp — nothing, but it has its own 16-bit folder
+
+cpp optimises nothing. It matters here for two reasons.
+
+**Its `#if` folder is 16-bit signed where cc0's is 32-bit** (`fold` 0x001DFA,
+`ifval` is a `short` at BSS 0x0060D2, value stack `short[19]`). So the same
+arithmetic means different things either side of the `#`: in `#if`,
+`40000 > 0` is **false**, `1 << 16` is **0**, and `0xFFFF == -1` is **true**.
+There is no unsigned and no `long` in the evaluator at all. Ten directives —
+**no `#elif`, no `defined()`** — plus a non-standard `#assert`.
+
+**And it is where reconstruction loses the most.** Macros are expanded by
+pushing their body onto the same stack `getch()` reads from, so by the time
+cc0 sees anything a macro invocation and the equivalent hand-written text are
+the same characters. `#define MAXPARTY 6` leaves `6` in the binary and nothing
+downstream can tell the difference — so a byte-exact reconstruction is
+evidence about the *compiler*, never proof the source text matched. File and
+line provenance *does* survive, through cpp's `#<line> [<file>]` markers into
+the debug records, which is why a reconstruction can get placement right while
+being unable to recover a single macro name.
+
+**Written out in `CPP/optimizations.md`**, which also records that
+**`putch()`, not the parser, keeps the brace/quote/comment balance** — so an
+unterminated construct is diagnosed by the preprocessor, not by cc0.
+
 ### cc0 — constant folding, and nothing else
 
 A 45-arm folder at `0x0041A2` (jump table `0x00A45E`): `add sub mul div mod
