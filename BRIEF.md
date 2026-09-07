@@ -333,3 +333,48 @@ The 1986/2026 gap is 99.7% declaration shape and 0.3% semantics. The residue
 that actually bites is that implicit declaration let this source call functions
 declared nowhere, so definition ordering was free in a way no modern default
 reproduces.
+
+### An instruction-match score can reward a semantically WRONG source
+
+This one came from a peer reconstruction (Bard's Tale) and it is the sharpest
+trap in this document, because it makes the measurement argue against the
+goal.
+
+They had a function whose tail returned the wrong value: their source did
+`return target;` on a path where the program does `return 1;`. A previous
+fixup had reordered two tail labels and inverted the meaning. Confirmed
+content, not layout — the program has `moveq #1`, they emit `move 8(a6),d0`.
+
+They fixed it. **The score got worse: 13 wrong instructions became 16.** The
+*correct* source compiles to a layout three instructions farther from the
+shipped binary than the *buggy* one, because the buggy version's
+`move 8(a6),d0` happened to align with more of the program than the correct
+`moveq #1` version's block placement does.
+
+So a reconstruction can score better **because** it is wrong. Instruction
+matching counts agreement, not correctness, and nothing in it distinguishes
+"my source is right and cc2 placed it differently" from "my source is wrong
+and the wrong instruction happens to land better".
+
+**The rules that follow:**
+
+1. **A score can only rank candidates that are semantically equivalent.**
+   Once two candidate sources differ in behaviour, the score has no authority
+   over the choice. The program's actual behaviour decides, and the number is
+   an observation about layout, nothing more.
+2. **Never revert a semantic fix because the score went up.** If you keep a
+   knowingly-wrong body to protect a number, the artifact silently misleads
+   everyone who reads it afterwards — which is the whole purpose gone. Keep
+   the correct version, accept the worse number, and record why it rose.
+3. **If you keep the worse-but-matching version anyway** — a defensible
+   choice if byte-exactness is the actual deliverable — the body **must**
+   carry a comment saying it is knowingly incorrect and what the correct
+   form is. An unmarked wrong body scoring well is the worst outcome
+   available.
+4. **Change one thing per measurement.** Their fix bundled the tail-label
+   reorder (the semantic fix) with inlining a loop break (a layout change),
+   then measured once. A +3 attributed to the pair cannot be assigned to
+   either. Measure the semantic fix alone first: it may cost nothing.
+
+This is the same failure mode as `[V]` on a claim that was never tested,
+one level up: the number was trusted to mean something it does not mean.

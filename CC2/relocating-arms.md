@@ -578,3 +578,21 @@ Rule: **the search in step 1 is not optional, and a hunk containing a branch
 to an out-of-hunk address is a placement signal on its face.** If you cannot
 run the search — I do not have the reference binary — the verdict is
 "candidate, needs the search", never "content".
+
+---
+
+# Addendum 6: the content hunk was real, and fixing it made the score worse
+
+`P[593:595]` was content after all — the peer's source returned `target` where
+the program returns `1`, from a tail-label reordering in an earlier fixup. So
+`apply_status_effect` partitions as **12 placement + 1 content**, and my
+addendum-5 self-correction was itself wrong: I had the right verdict for the
+wrong reason, then withdrew it on their placement finding for the
+`party_wiped_out` block, which is a *different* instruction in the same hunk.
+
+The result that matters is what happened when they fixed it: **13 wrong
+instructions became 16.** The correct source lands three instructions farther
+from the shipped binary than the buggy one did. Written up as a method-level
+caution in `BRIEF.md` — "An instruction-match score can reward a semantically
+WRONG source" — because it applies to every reconstruction scored this way,
+not just to cc2.
