@@ -237,8 +237,11 @@ cc1 itself never makes a choice.** [V]
     statement();                 /* the then-block, emitted INLINE */
     ... putlab(l1);
 
-Tag 22 is jump-if-false, tag 21 jump-if-true — and **only `do`/`while` back-edges
-use 21**; every `if` and the `while` pre-test use 22. cc0 never inspects the
+Tag 22 is jump-if-false, tag 21 jump-if-true — and **only `do`'s back-edge
+uses 21** (`outrecord(21, l1, e)` at 0x0070BE). `if`, `while` and `for` all
+use 22 at the top; `while`'s and `for`'s back-edges are an unconditional
+`putjump(contlab)`, not a 21. *(Corrected from "`do`/`while` back-edges" —
+read out of the three handlers at 0x0070BE, 0x007178, 0x0073B8.)* cc0 never inspects the
 condition's operator to pick a sense: the then-block is always inline and the
 branch always skips it when the condition is false.
 
