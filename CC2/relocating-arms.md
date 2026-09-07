@@ -513,3 +513,68 @@ on the other cannot be placement — no cc2 pass turns `moveq #1` into
 `move #255` or introduces a call. That one is source content. The test costs
 no compiles and stops a placement argument from being used to excuse a real
 source difference.
+
+---
+
+# Addendum 5: the placement-vs-content test has a third case
+
+Addendum 4 stated the test as a dichotomy. It is not one, and the missing case
+produces **false "content" verdicts** — which is the expensive direction,
+since "content" is what sends you back into the source.
+
+## The third case: over-merging reads as absent
+
+A block that cc2's `crossjump`/`commonseq` **merged away** is not present
+anywhere in the output. The whole-function search therefore reports it absent
+and the test says "content", when the truth is that the source has it and cc2
+grouped it more aggressively than the reference build did.
+
+Measured instance, from the peer session, on `apply_status_effect`:
+
+    a_on  (merge on)   find_last_active_member = 1,  party_wiped_out = 1
+    a_off (merge off)  find_last_active_member = 2,  party_wiped_out = 1
+    program            find_last_active_member = 2,  party_wiped_out = 1
+
+The reference build keeps two `find_last_active_member(); g_random_target=d0`
+blocks; ours merges them. By the naive test that is "the program calls it
+twice, we call it once, so we are missing a call" — textbook content. It is
+over-grouping.
+
+## The corrected test
+
+For each hunk:
+
+1. Search the **whole** of the other side for the sequence.
+   Present but elsewhere → **placement**.
+2. If absent, and the hunk is a **count** mismatch (an instruction or call
+   appearing n times on one side and m on the other), re-count in a
+   **merge-off build** (variant chars 6-7 `| 04`). If the count changes →
+   **cc2 grouping**, not content.
+3. Only a difference that survives both → **content**.
+
+Step 2 is the one that was missing. `extra jump#` tells you whether
+*placement* is worth chasing; the merge-off **count** tells you whether an
+apparent absence is real.
+
+## And a worked example of getting step 1 wrong — mine
+
+In the same message where I set out the test, I declared this hunk content
+without running it:
+
+    program  beq 0x14150 / moveq #1
+    ours     bne L176 / jsr party_wiped_out / move #255
+
+The reasoning — "no cc2 pass turns `moveq #1` into `move #255` or introduces
+a call" — is true, and the conclusion was still wrong. Our
+`jsr party_wiped_out / move #255` **is** in the reference build, at 0x14150,
+reached by sharing; ours inlines it. Placement.
+
+The disproof was inside the hunk I was quoting: the program's `beq 0x14150`
+**is the branch to the shared copy**. A hunk that branches to an address is
+telling you the code lives at that address. I read past it, asserted, and
+told someone else to run the test I had just skipped.
+
+Rule: **the search in step 1 is not optional, and a hunk containing a branch
+to an out-of-hunk address is a placement signal on its face.** If you cannot
+run the search — I do not have the reference binary — the verdict is
+"candidate, needs the search", never "content".
