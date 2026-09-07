@@ -461,3 +461,54 @@ by 4b and left unreachable because the dispatch now falls in from above. That
 independently explains both the count (27 of 31 decodable dispatches) and why
 it always targets the end of the switch — and the 4 exceptions should be
 switches where one of 4b's tests failed.
+
+---
+
+# Addendum 4: when to stop, and how to tell placement from content
+
+The dispatch turned out not to be the cause of `apply_status_effect`'s 13 —
+the record index the hunt started from was a mis-identification (#292 is a
+case label, not the guard read), and 4b is exonerated. Two things worth
+keeping from how it ended.
+
+## `extra jump#` is the stopping criterion
+
+That function reports **`extra jump#` = 68**, unchanged with the merge passes
+disabled. 68 firings of the two relocating arms means the final block
+placement is the fixpoint of 68 interacting block moves, each of which
+restarts `jumps()` from the head of the list. Nothing local in the source
+steers that predictably.
+
+**So a large `extra jump#` is a reason to bank a placement residual rather
+than chase it.** It is cheap to read (variant chars 2-3 `| 04`) and it
+answers "is this worth another compile?" before any compile is spent. Both
+restructures that regressed were attempts to steer a fixpoint of this size
+with a one-statement change.
+
+## Labels numbered 20001+ are cc2's, not cc1's
+
+`newlabel()` (0x004376) is `return ++codelimit`, with `codelimit` starting at
+20000, so any `L200xx` in a listing is a label **cc2's optimiser invented** —
+`getlabel()` from a successful `merge()` step, or 0x000702. `L20020` means
+cc2 had already created twenty of them in that unit.
+
+This does **not** contradict a merge-off run that leaves MATCHING unchanged:
+labels are not instructions, so relabelling that region changes the listing
+without changing the matched instruction count.
+
+## Partitioning a diff before deciding to bank
+
+cc2 **relocates whole blocks; it does not invent or delete instructions, and
+it does not rewrite one instruction into a different one.** So for each hunk,
+search the *whole* of the other side for the same instruction sequence:
+
+- **present, but elsewhere → placement.** Bank it if `extra jump#` is large.
+- **absent entirely → content.** A source-level difference, fixable
+  independently of placement, and not subject to the fixpoint argument.
+
+Worked on the `apply_status_effect` hunks: a hunk reading
+`beq / moveq #1` on one side against `bne / jsr party_wiped_out / move #255`
+on the other cannot be placement — no cc2 pass turns `moveq #1` into
+`move #255` or introduces a call. That one is source content. The test costs
+no compiles and stops a placement argument from being used to excuse a real
+source difference.
