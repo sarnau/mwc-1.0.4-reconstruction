@@ -316,3 +316,77 @@ id). Then:
 The **first** such `n` in list order is the one that fires, because `jumps()`
 restarts its walk from the head after every change. That table is ~30 lines;
 if you send it I will name `n`, `p`, `q` and `lab` outright.
+
+---
+
+# Addendum 2: naming the firing that hoists the dispatch
+
+`apply_status_effect`, cc2 input: 666 records, 45 labels, 28 `OP_BRA`, 21
+conditional jumps; dispatch at #624, guard read at #292.
+
+The question "which firing moves the dispatch" is answered by computing each
+arm's **moved block** from the pointer writes and asking which one contains
+#624. Both arms move exactly one block into `n`'s slot:
+
+- **4a**: `[q .. p->n_prev]` → `n`'s slot, then `[lab .. q->n_prev]`, then `n`
+- **4b**: `[q .. lab->n_prev]` → `n`'s slot, then `[n .. p]`
+
+| arm | n | moved block | size | contains #624 |
+|---|---|---|---|---|
+| 4a | #83 | `[#86..#137]` | 52 | no |
+| 4b | #176 | `[#650..#663]` | 14 | no |
+| **4b** | **#291** | **`[#615..#634]`** | **20** | **YES** |
+
+Displacement of #624 under each firing in isolation:
+
+    4a #83    unaffected
+    4b #176   624 -> 638   DOWN 14   (wrong direction)
+    4b #291   624 -> 300   UP 324
+
+and both 4b firings push the guard read down (#292 -> #306 / #312), which is
+the measured direction: dispatch up, guard to the tail.
+
+**So the firing is 4b at n=#291, q=@#615, p=#614 (`bra L162`), lab=L162@#635.**
+The residual 300 vs the measured 270 is later rounds of the fixpoint; the
+direction and the magnitude both match, and no other candidate moves #624 up
+at all.
+
+## Two corrections to the candidate list
+
+**#176 is the wrong target.** Its moved block is `[#650..#663]`, which does not
+contain the dispatch, and it moves the dispatch *down* 14. The `return target;`
+at #649 is therefore **not** the trigger for the displacement being chased.
+Changing it would be a third regression.
+
+**#153 probably never reaches 4a.** If `n->n_target == n->n_next` (both L148),
+then transform 3 at 0x000CF8 — `t == NT_JUMP && n->n_target == n->n_next` —
+fires *earlier in the same fall-through chain* and deletes the jump outright.
+4a at 0x000D1C never sees it. Worth re-checking whether #153's target and next
+are the same label.
+
+**Why the first firing is not the hoisting firing.** 4a at #83 fires first
+(lowest index), but its net effect is small: the writes give
+`X → q(#86) … #137 → lab(#84) → #85 → n(#83) → #139…`, so `[#86..#137]` moves
+up by **three** positions while `[#84,#85,#83]` lands after it. A loop
+rotation displaces almost nothing. Firing order and displacement magnitude are
+unrelated.
+
+## What to change, ranked
+
+4b@#291 needs all four of `n`, `p`, `q`, `lab`. Breaking any one entry test
+stops it:
+
+1. **Remove `n` — the surgical one.** `n` is the *unconditional forward branch*
+   at #291 to the switch's entry label `q`@#615. With no `OP_BRA` targeting
+   `q`, 4b cannot fire there at all. #291 sits immediately before the guard at
+   #292, so it is the jump that skips the guard block — most likely the
+   terminating jump of an `if` arm, or an explicit `goto`.
+2. **Make `p` not an `OP_BRA`** — let the code immediately before the switch's
+   entry label fall through into it, or end in a conditional branch.
+3. **Make `isafter(q, target(p))` false** — `p` targets L162@#635, after
+   `q`@#615. If L162 preceded the switch, the test fails.
+4. **Make `isafter(n, q)` false** — needs `n` after `q`, which is a bigger
+   restructure than (1).
+
+Note this **confirms the earlier ruling-out**: `q` is L10009@#615, not
+LAB_000140f6, whose predecessor is the guard's *conditional* branch.
