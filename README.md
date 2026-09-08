@@ -42,6 +42,7 @@ binary. Start from **[GUIDE.md](GUIDE.md) §3a** for the summary.
 |---|---|---|
 | `cpp` | Nothing — but its `#if` arithmetic is **16-bit** where cc0's is 32-bit | [CPP](CPP/optimizations.md) |
 | `cc0` | Constant folding only, and it runs **before** the conversion table | [CC0](CC0/optimizations.md) |
+| `cc0` | `unsigned char` → **uint** (unsigned-preserving promotion) — fixes asr/lsr, divs/divu | [promotion](CC0/integer-promotion.md) |
 | `cc1` | Canonicalisation, identities, **strength reduction**, first-fit selection | [CC1](CC1/optimizations.md) |
 | `cc2` | Eight peepholes to a fixpoint — **and two counters that are dead** | [CC2](CC2/peephole.md) |
 | `cc3` | Nothing. A **viewer** for any record stream — under `cc -S`, cc2's output | [CC3](CC3/optimizations.md) |

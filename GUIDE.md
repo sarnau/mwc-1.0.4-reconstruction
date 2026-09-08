@@ -542,7 +542,11 @@ There is **no statement-level dead-code elimination**: `while (0) {...}` still
 emits the jump-if-false record and the whole body: cc1's folding and cc2's
 `deadcode()` clean it up two passes later.
 
-**Written out in `CC0/optimizations.md`.**
+**Written out in `CC0/optimizations.md`**; its **integer promotion** is
+unsigned-preserving (K&R) — `unsigned char`/`unsigned short` → `uint` (U16
+*unsigned*), `char`/`short` → `int`, `float` → `double` — which fixes the
+signedness of every shift, divide and compare in `CC1/optimizations.md`. See
+`CC0/integer-promotion.md`.
 
 > cc0 does **not** sort switch case keys. An earlier version of these notes
 > said it did; `cc0.c` carries the correction — cc0 never calls `qsort`, and

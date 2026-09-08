@@ -103,6 +103,7 @@ One per binary, all read out of the binaries. Indexed from `GUIDE.md` §3a.
 |---|---|
 | `CPP/optimizations.md` | Nothing — but its `#if` folder is **16-bit** where cc0's is 32-bit, and macro expansion is where reconstruction loses the most |
 | `CC0/optimizations.md` | Constant folding only, and it runs **before `cvttab`**, so a folded constant's type comes from operand node kinds |
+| `CC0/integer-promotion.md` | `unsigned char` → **uint** (unsigned-preserving), pinning asr/lsr, divs/divu and signed/unsigned compares |
 | `CC1/optimizations.md` | Canonicalisation, algebraic identities, **strength reduction**, and first-fit (not least-cost) selection |
 | `CC2/peephole.md` | Eight live peepholes to a fixpoint — **and two counters that are dead** |
 | `CC3/optimizations.md` | Nothing. A viewer for any record stream — under `cc -S` it shows cc2's output |

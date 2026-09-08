@@ -190,10 +190,10 @@ see `swap/clr.w/swap` followed by `asr.l`, the source operand was unsigned
   transcription; not tested on hardware.)*
 * **cpp's `#if`** (`CPP/optimizations.md`): `>>` is `asr` on 16-bit signed.
 
-**One thing not read here:** whether `unsigned char >> n` is `asr` or `lsr`
-depends on how cc0's `cvttab` promotes `unsigned char` — to `int` (signed →
-asr) or `unsigned int` (→ lsr). The rule above is stated on the type the
-`>>` node carries *after* cc0's promotion.
+**`unsigned char >> n` is `lsr`** — resolved. cc0 promotes `unsigned char`
+to `uint` (U16 unsigned), not to `int`, and the `>>` node takes the left
+operand's type (`CC0/integer-promotion.md`). Plain `char` promotes to `int`,
+so `char >> n` is `asr`.
 
 ## 4b. `divs` or `divu` — or neither: read out of the tables
 
@@ -281,8 +281,9 @@ first letter is its signedness.**
   constant with bit 31 set folds as negative**. *(Read from the
   transcriptions; not tested on hardware.)*
 
-**Not read here**, as for the shift: how cc0's `cvttab` promotes `unsigned
-char` decides whether `uc / n` reaches these rules as S16 or U16.
+**Resolved:** cc0 promotes `unsigned char` to `uint` (U16), so `uc / n`
+reaches these rules as U16 and is **`divu`**; plain `char` promotes to `int`
+(S16, `divs`). See `CC0/integer-promotion.md`.
 
 ## 4c. `muls` or `mulu` — and the pointer-scaling exception
 
