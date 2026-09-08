@@ -1150,6 +1150,65 @@ mechanical steps, and *which* one is set by its neighbours: `clr.w` beside it
   `lsl`/`lsr` (or `ext.l`/`clr.w`) for those. It is always halves-exchange in
   service of one of the three idioms above.
 
+## 4o. A zero test used as a VALUE — there is no `Scc`, so it branches
+
+§4e is the *branch* context (`if (x)`, `while (p)` — goal 9). This is the
+other half: a comparison, `!`, `&&` or `||` used as a **value** — `y = a < b`,
+`return x != 0`, `f(!p)`, `n = (c && d)`. The 68000 has `Scc` (set a byte to
+0/−1 on a condition), but **MWC's opcode space has no `Scc` at all** (no
+`sne`/`seq`/`scc` in the table or any rule). So a boolean cannot be
+materialised branchlessly — it goes through a `?:`.
+
+### `notnode` turns the boolean into `cond ? 1 : 0`
+
+`simpl` at three arms — `O_NOT` (0x000B68), `O_ANDAND`/`O_OROR` (0x000C6E),
+and the ten comparisons (0x000FA8) — when the goal is **not** 9, calls
+`notnode` (0x001102):
+
+    p = mknode(O_QUEST, cond, S16, 0);      /* cond ? 1 : 0 */
+    p->n_right = mkcolon(iconst(1), iconst(0));
+
+and re-simplifies. So `!x` becomes `x ? 1 : 0`, `a < b` becomes
+`(a < b) ? 1 : 0`, both S16. The condition inside is then emitted in
+**branch context** — reusing all of §4e (a zero test is `tst`, a non-zero
+compare is `cmp`, the `Bcc` carries the sense/signedness, §4l).
+
+### What it compiles to
+
+    y = (x != 0);            tst.w   x
+                             beq.b   L1        ; branch on the FALSE sense
+                             moveq   #1, dY
+                             bra.b   L2
+                        L1:  clr.w   dY        ; the 0 arm is clr (§4k)
+                        L2:
+
+The two arms are exactly **load 1** and **load 0** — `moveq #1` / `clr` — and
+the `clr` confirms §4k (never `moveq #0`). A store target works too: one of
+ME's is `moveq #1,d0 / bra / clr.w $8e14.l`, the boolean going straight to a
+memory variable. Five of these materialised booleans in ME's compiled code.
+
+### How to tell it from an `if`
+
+The shape `<cond-branch> / moveq #1 / bra / clr` looks like a two-arm `if`,
+but the arms give it away: **an `if`'s arms are arbitrary code; a materialised
+boolean's arms are precisely `moveq #1` and `clr` (load 1, load 0)** with a
+tiny `bra` between them. If you see a conditional branch whose two
+destinations do nothing but load 1 and 0 into the same register, the source
+used a comparison/`!`/`&&`/`||` **as a value**, not as an `if` condition.
+
+### Recognition rules
+
+* `moveq #1,dN / bra.b / clr.X dN` (or `… / moveq #0`) around a short
+  conditional branch ⇒ a **materialised boolean** — `y = a<b`, `return x!=0`,
+  `!p` as a value. Not an `if`.
+* The condition preceding it obeys §4e/§4l exactly: `tst` for a zero test,
+  the `Bcc` inverted (cc0 branches on the false sense), signed vs unsigned
+  from the operand.
+* There is **no branchless boolean** in MWC output — no `Scc`, no
+  `sne`/`seq`. A 0/1 value always costs a branch and two loads.
+* `&&`/`||` as a value get the same treatment; as an `if` condition they are
+  short-circuit branches (§4e, `emit()`'s `O_ANDAND`/`O_OROR` arm).
+
 ## 5. Canonicalisation — `simpl` arms
 
 - **Comma hoisting** (0x0009DA, 0x000A24): `(a,b) OP c` → `a, (b OP c)`,

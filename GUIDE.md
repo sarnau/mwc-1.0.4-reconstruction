@@ -780,6 +780,7 @@ account is `CC1/optimizations.md` §4a–§4m; this is the lookup.
 | `addq`/`subq #n` | immediate 1..8; `addi`/`subi` ⇒ > 8. A *negative* `addi` never occurs | 4j |
 | `clr.X` | a zero stored — MWC never writes `moveq #0` | 4k |
 | `moveq #n` | a **non-zero** small constant into a data register | 4k |
+| `moveq #1,dN / bra.b / clr dN` around a short branch | a **materialised boolean** (`y = a<b`, `return x!=0`, `!p` as a value) — MWC has no `Scc`, so a 0/1 value always branches; the arms are load-1/load-0, not an `if` | 4o |
 | `bgt`/`bge`/`ble`/`blt` | a **signed** comparison | 4l |
 | `bhi`/`bhs`/`bls`/`blo` (a.k.a. `bcc`/`bcs`) | an **unsigned** comparison — an `unsigned`/pointer/`unsigned char` operand | 4l |
 | any `Bcc` | the **inverse** of the source condition (cc0 jumps around the inline arm on false) — negate it to read the source | 4l |
