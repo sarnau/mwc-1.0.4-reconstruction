@@ -698,6 +698,79 @@ output is whatever cc3 printed for cc2's width, unchanged.
 * ME, for scale: `bra.b` 417, `bra.w` 81, `bcc.b` 981, `bcc.w` 59, width-2
   in compiled code 0.
 
+## 4h. `movem.l` or `move.l` — MWC never saves a register with `move.l`
+
+`movem.l` is not a rule's output at all. It is synthesised by **cc2** from
+cc1's tag-10 record `{frame size, register mask}`, in exactly two places, and
+the rule is short: **if the mask is non-zero, one `movem.l`, whatever the
+count; if it is zero, nothing.** There is no single-register `move.l` form.
+
+### The prologue and epilogue, verbatim from cc2
+
+    link    a6,#-framesize            putword(0x4E56); putword(-framesize)
+    [tst.w  $80(a7)]                  only if vflags4 & 0x01 — a stack probe
+    movem.l <mask>,(a7)               if (framemask) putword(0x48D7)
+      ...
+    movem.l -framesize(a6),<mask>     if (framemask) putword(0x4CEE)
+    unlk    a6                        0x4E5E
+    rts                               0x4E75
+
+Note **`(a7)`, not `-(a7)`**: the save area is already inside the frame.
+`readframe()` (cc2) adds it — `framesize += 4` for every set mask bit — so the
+`link` displacement is cc1's `maxframe` (the autos) plus 4 × the number of
+saved registers, the registers sit at the *bottom* of the frame, and the
+epilogue restores from `-framesize(a6)`, which is the same address `(a7)` had
+after the `link`. `putnode` in cc1 itself: two registers, no autos,
+`link a6,#-8 / movem.l d7/a5,(a7)` … `movem.l -8(a6),d7/a5`.
+
+### Measured, ME's 149 compiled functions
+
+| registers saved | functions | most common masks |
+|---|---|---|
+| 0 | 41 | *(no `movem` at all)* |
+| **1** | **31** | **`d7`** (25), `a5` (6) — still `movem.l`, never `move.l` |
+| 2 | 24 | `d7/a5` (17) |
+| 3 | 24 | `d6-d7/a5` (9), `d7/a4-a5` (7) |
+| 4–7 | 26 | up to `d5-d7/a3-a5` |
+
+Every `move.l …,-(a7)` that follows a `link` is an argument push, not a save.
+
+### What goes into the mask, and why it is `d7` first
+
+`doepilog()` (cc1) emits `savedregs & 0x38F8` — bits for **d3–d7 and a3–a5**.
+That is the callee-saved set: d0–d2 and a0–a2 are scratch, a6 the frame
+pointer, a7 the stack; `pickreg` stops at index 2 and never touches a6/a7.
+Two things feed `savedregs`:
+
+* **`register` variables**, allocated by **cc0** (`allocreg`, 0x00029A) from
+  the *top* of each pool — `a5, a4, a3` for pointers, `d7, d6, d5, d4, d3`
+  for scalars — and reported in the tag-10 mask cc1 ORs in (`doframe`).
+* **cc1's own temporaries**, from `pickreg` scanning `regtab` index 16 down
+  to 2 — `fpac, d0, d1, d2, d3 …` and `a0, a1, a2, a3 …` — i.e. from the
+  *scratch* end upward; every node's `n_flags` is ORed into `savedregs`, so
+  a temporary enters the mask only if allocation climbed into d3+/a3+.
+
+Hence the two pools are consumed **from both ends** (the DB range-C finding,
+here stated by both compilers): `d7` is the first `register` variable, `d3`
+the last temporary to become callee-saved. A mask of exactly `d7` means one
+scalar register variable and no temporaries that survived a call; `d7/a5`
+means one scalar and one pointer register variable.
+
+### Recognition rules
+
+* `movem.l <list>,(a7)` after `link` ⇒ the callee-saved registers this
+  function touches; count them and add 4 each to get the autos' size from the
+  `link` displacement.
+* `link` with no `movem` ⇒ a function that uses only d0–d2/a0–a2 — 41 of
+  ME's 149.
+* Registers named from the **top** (`d7`, `a5`) ⇒ `register` declarations in
+  the source, in declaration order; from the **bottom** (`d3`, `a3`) ⇒ cc1
+  temporaries that had to live across a call.
+* `move.l dN,-(a7)` is **never** a register save; it is a pushed argument or
+  value.
+* `tst.w $80(a7)` right after `link` ⇒ the compilation used the stack-probe
+  variant bit; not a source construct.
+
 ## 5. Canonicalisation — `simpl` arms
 
 - **Comma hoisting** (0x0009DA, 0x000A24): `(a,b) OP c` → `a, (b OP c)`,
