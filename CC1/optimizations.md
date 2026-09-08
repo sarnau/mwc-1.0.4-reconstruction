@@ -984,6 +984,117 @@ memory-mapped I/O, never for RAM or a register.)
 * `move.w #0,…` / `move.l #0,…` ⇒ also not cc1: a zero never takes the general
   immediate move either, the `clr` rule outranks it too.
 
+## 4l. Which `Bcc` — and where the signed/unsigned split is made
+
+The ten comparison operators map one-to-one to ten `Bcc`s, and the choice is
+`opcodetab[op − 0x14][0]` again (§4e/§4j) — but the *signed vs unsigned* half
+of it is decided in **cc0**, not cc1.
+
+### cc0 picks the signed or unsigned operator
+
+`binop()` at 0x0037E2: `if (CV_UNSIGN && O_GT <= op <= O_LT) op += 4`, turning
+the four ordered relationals into their unsigned twins when either operand
+promoted to unsigned (`CC0/integer-promotion.md`):
+
+    >  ->  +>      >=  ->  +>=      <=  ->  +<=      <  ->  +<
+
+`==` and `!=` are unaffected — equality has no signedness. So by the time cc1
+sees the tree, the operator already *is* signed or unsigned, and cc1 only
+looks it up.
+
+### cc1 maps operator → `Bcc`
+
+`emit()` hands `macro()` a goal of `cmp − 0x1B` (§4e), and `CMPOP0`
+(`putbyte(12); putbyte(opcodetab[goal+7][0])`) emits the branch. The table:
+
+| operator | `Bcc` | | operator | `Bcc` |
+|---|---|---|---|---|
+| `==` | `beq` | | `+>` (unsigned `>`) | `bhi` |
+| `!=` | `bne` | | `+>=` (unsigned `>=`) | `bhs` |
+| `>` (signed) | `bgt` | | `+<=` (unsigned `<=`) | `bls` |
+| `>=` (signed) | `bge` | | `+<` (unsigned `<`) | `blo` |
+| `<=` (signed) | `ble` | | | |
+| `<` (signed) | `blt` | | | |
+
+### Two involutions cc1 applies to the operator first
+
+* **`negcmp[]` (DATA 0x00D25E)** inverts the *sense* — used when `emit()`'s
+  `sense` is false (`if (!cond)`, the false-branch of `if`/`while`): `beq↔bne`,
+  `bge↔blt`, `bgt↔ble`, `bhi↔bls`, `bhs↔blo`. It is the value-level twin of
+  cc2's `revcc` (which flips the *encoded* condition; `revcc`'s only caller is
+  the jump-over-jump fold — §4g).
+* **`swapcmp[]` (DATA 0x00D254)** swaps the *operands* — used by `commute()`
+  when the constant or the addressable side has to move left: `>↔<`,
+  `>=↔<=`, `bhi↔blo`, `bhs↔bls`. Sense preserved, operands reversed.
+
+### Recognition rules
+
+* `bgt`/`bge`/`ble`/`blt` ⇒ a **signed** comparison; `bhi`/`bhs`/`bls`/`blo`
+  ⇒ an **unsigned** one (an `unsigned`/pointer operand, or an `unsigned char`
+  — §4a). `beq`/`bne` say nothing about signedness.
+* The branch you see is the *inverse* of the source test: cc0 jumps around the
+  inline then-arm on the condition being **false** (§9), so `if (a > b)`
+  emits `ble` (skip when not-greater). Read the Bcc, negate it, and that is
+  the source condition.
+* `bcc`/`bcs` are `bhs`/`blo` under other names — a carry test from an
+  unsigned comparison or an add/subtract, never a signed `<`.
+
+## 4m. The `-I` and `-A` forms — one rewrite, six families
+
+`addi`, `subi`, `cmpi`, `andi`, `ori`, `eori` (the `-I` immediate forms) and
+`adda`, `suba`, `cmpa`, `movea` (the `-A` address-register forms) are **never
+emitted by cc1**. cc1 emits the base opcode (`add`, `and`, `cmp`, `move` …);
+cc2's `encode()` rewrites it by arithmetic on the opcode number — the same
+`+3`/`+6` machine documented for `add` in §4j, here stated once for all of
+them.
+
+    +3   source operand is #imm     ->  the -I form   (add -> addi, and -> andi)
+    +6   destination is an An        ->  the -A form   (add -> adda, move -> movea)
+
+The grid is laid out so those offsets land on the right opcode
+(`opcode-space.md`): each family occupies consecutive `{word,byte,long}`
+triples with the base, `-I` and `-A` forms three apart. `encode()`'s class
+arms apply the rewrite (`class 1` → +3/+6, `class 16` `move` → +6 for `movea`,
+`class 2` `addi` → +6 for `addq` when 1..8, §4j). The seven table holes are
+the forms the 68000 lacks (`adda.b`, `suba.b`, no `cmpi`-to-quick since there
+is no `cmpq`).
+
+### What that means in ME's numbers
+
+| base (cc1 emits) | `-I` (imm) | `-A` (→An) |
+|---|---|---|
+| `move` 1724 | — | **`movea` 858** |
+| `cmp` 154 | `cmpi` 193 | `cmpa` 40 |
+| `add` 71 | `addi` 15 | `adda` 92 |
+| `sub` 28 | `subi` 10 | `suba` 6 |
+| `and` 0 | `andi` 60 | — |
+| `or` 1 | `ori` 59 | — |
+| `eor` 0 | `eori` 4 | — |
+
+Two things worth reading off it:
+
+* **`movea` is the most common `-A` rewrite by far** (858) — every load or
+  computation of a pointer or `long` into an address register. A bare `move`
+  to an `An` never appears; it is always `movea`.
+* **`and`/`or`/`eor` almost never appear in base form** (0/1/0) — their
+  `-I` forms dominate (`andi` 60, `ori` 59), because C's bitwise operators are
+  overwhelmingly used with a *constant* mask, and most of those come from
+  bit-field access (`dofield`, cc1) rather than source `&`/`|`. A base
+  `and`/`or` between two variables is rare.
+
+### Recognition rules
+
+* `addi`/`subi`/`cmpi`/`andi`/`ori`/`eori` ⇒ the second operand was an
+  immediate constant; the base operator was `+`/`−`/comparison/`&`/`|`/`^`.
+  `cmpi #0` never occurs (§4e — it is `tst`).
+* `adda`/`suba`/`cmpa`/`movea` ⇒ the destination (or, for `cmp`, the compared
+  register) is an **address register** — pointer arithmetic, a pointer load,
+  or a pointer comparison.
+* `andi`/`ori` on a value just loaded ⇒ very likely bit-field extraction or
+  insertion, not a source `&`/`|`.
+* None of the ten is a cc1 rule; all are cc2 rewrites of a base opcode, so
+  their presence tells you the *operand form*, never a source-level choice.
+
 ## 5. Canonicalisation — `simpl` arms
 
 - **Comma hoisting** (0x0009DA, 0x000A24): `(a,b) OP c` → `a, (b OP c)`,
