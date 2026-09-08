@@ -904,9 +904,18 @@ opcode 0. The only way that opcode reaches cc3 as 9 is through cc2's
 `layout()`'s sizing pass — before `putrecord()` dumps the node in pass 1. So
 **`cc -S` runs cc2 in dump mode (`D23402000000`, `vflags1 & 0x02` at 0x7D46)
 and cc3 prints cc2's output** — post-peephole, post-relaxation, post-rewrite.
-in `T.s` the `jmp` at line 46 is followed by `L3:`, not a stranded `bra` — the signature is absent; treat the pipeline claim as inferred from the opcode evidence only. To see cc1's output, run cc3 on cc1's file directly, as the
-Bard's Tale session did to dump cc2's *input*. `CC3/optimizations.md` and
-GUIDE §3a said "viewer for cc1's output"; corrected.
+
+**Proof from the sample `.s` files themselves:** they contain labels
+`L20001`, `L20002`, … (`T3A.s`, `T8B.s`, `FACTOR.s` and six others). Those are
+minted by cc2's `newlabel()` = `++codelimit` from 20000
+(`CC2/relocating-arms.md`), so their presence in `cc -S` output is direct
+evidence cc2 ran on the stream cc3 printed. (`T.s`'s `jmp (a0)` is followed by
+a case label rather than a stranded `bra` only because it is the *sparse*
+`dbeq`-search dispatch, whose default comes from the sentinel — the stranded
+`bra` is the *dense* jump-table form's signature, §4g.) To see cc1's output,
+run cc3 on cc1's file directly, as the Bard's Tale session did to dump cc2's
+*input*. `CC3/optimizations.md` and GUIDE §3a said "viewer for cc1's output";
+corrected.
 
 ### Recognition rules
 
