@@ -644,7 +644,9 @@ sizes are left to `as`. It is a pure emitter.
 
 What makes it indispensable anyway is that an **unlowered expression tree is
 printed as an indented debug dump, unconditionally, ignoring the emit flag** —
-so cc3 is the viewer for cc1's output, i.e. for cc2's input. Clearing
+so cc3 is the viewer for whatever stream it is handed — **under `cc -S` that is
+cc2's output**, post-peephole and post-rewrite, because the driver runs cc2 in
+dump mode first; run cc3 directly on cc1's file to see cc2's *input*. Clearing
 `vflags[2] & 0x02` (variant chars 4-5) turns off assembly emission and dumps
 the record stream instead: `D23400000000` dumps where the driver's
 `D23402000000` emits. Note the trap — the dumping variant is the same default

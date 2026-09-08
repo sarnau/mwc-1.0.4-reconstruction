@@ -44,7 +44,7 @@ binary. Start from **[GUIDE.md](GUIDE.md) §3a** for the summary.
 | `cc0` | Constant folding only, and it runs **before** the conversion table | [CC0](CC0/optimizations.md) |
 | `cc1` | Canonicalisation, identities, **strength reduction**, first-fit selection | [CC1](CC1/optimizations.md) |
 | `cc2` | Eight peepholes to a fixpoint — **and two counters that are dead** | [CC2](CC2/peephole.md) |
-| `cc3` | Nothing. It is the **viewer** for cc1's output | [CC3](CC3/optimizations.md) |
+| `cc3` | Nothing. A **viewer** for any record stream — under `cc -S`, cc2's output | [CC3](CC3/optimizations.md) |
 | `as` | Nothing — **no branch relaxation**, so a `bra.w` came from cc2 | [AS](AS/optimizations.md) |
 | `ld` | Nothing, but four decisions — incl. why an `l.out` has trailing bytes | [LD](LD/optimizations.md) |
 | `ar` | Nothing but `ranlib.sym` and its 150-second staleness contract | [AR](AR/optimizations.md) |

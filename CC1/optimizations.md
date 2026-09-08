@@ -838,6 +838,89 @@ for any `(*fp)()`.
 * `jsr` followed by `move (a7)+,d0` ⇒ the alien convention (`-VALIEN`).
 * `bsr` ⇒ not cc1/cc2 output.
 
+## 4j. `addq` or `add` — cc2's rewrite, after cc1 has put the sign back
+
+`addq` is not a rule's output. cc1 emits **one** opcode for every add and
+one for every subtract, and cc2's `encode()` rewrites it by arithmetic on
+the opcode number. But the sign of the constant is decided in cc1, by a pass
+that undoes §4a's canonicalisation, and that is what makes `subq` appear.
+
+### 1. cc1 emits `add` / `sub`, never the quick form
+
+Every `+ - += -= ++ --` rule ends in `OPC0`/`OPC1`, and `opcodetab` rows 0
+and 1 are `00 00` / `0C 00` — plain `add` and `sub`. Scanned across all 499
+rules, the quick opcodes (9–11, 21–23) occur in exactly **one**: the
+struct-copy byte loop in `=` rule 0 (`addq #1` on both pointers, `dbf`).
+`adjstack()` pushes opcode 0 or 0x0C by hand (0x0071C4 `clr.w -(a7)`,
+0x0071EA `moveq #$C`). So a `+ 3` reaches cc2 as `add #3`.
+
+### 2. `pass2` restores `x − c` — so cc2 never sees a negative immediate
+
+§4a showed `simpl` rewriting `x − c` into `x + (−c)` (0x000F30) so that
+`flatten` can re-associate. After `simpl` returns, `simplify()` runs
+`walk(p, pass2)`, and **`pass2` (0x00118A) is the exact mirror**:
+
+    if (op is O_ADD or O_ADDA) and right is a signed L_ICON < 0:
+        p->n_op++;                     /*  +  -> -,   +=  -> -=  */
+        negate the constant; prepass(r);
+
+So `x − 3` leaves cc1 as `sub #3`, not `add #−3`. Measured in ME: **0 `addi`
+with a negative immediate**, and its 74 `subq`s are mostly
+`move.w x,dN / subq #n,dN` — `y = x − n`. `FACTOR.s` shows the same from the
+other side: `c − '0'` prints as `subi $48` (decimal 48), a `sub` with a
+*positive* constant. Unsigned constants are left alone by both rewrites.
+
+### 3. cc2 rewrites the form — `+3` then `+6`
+
+`encode()` (class 1, 0x002222) sends an immediate source to **`+3`**
+(`add` → `addi`), then class 2 (0x00232C) decides:
+
+    if not cmpi, and the operand is not a label or symbol address,
+       and 1 <= v <= 8            ->  +6  : addi -> addq   (class 4)
+    else if destination is An     ->  +3  : addi -> adda
+    else                                     addi / subi
+
+Note the order: the quick check comes *first*, so `add #4,a7` becomes
+`addq.w #4,a7` even though the destination is an address register (class 4
+refuses only the `.b` form with an `An`). `cmpi` is excluded — there is no
+`cmpq`. `moveq` is the opposite case: cc1's rules choose it directly (mode
+classes 21/22, `−128..127`) and cc2's class 16 has **no** `move` → `moveq`
+rewrite.
+
+### 4. The census, and where the `addq`s actually are
+
+ME, compiled code: `addq` **462**, `adda` 92, `subq` 74, `add` 71, `sub` 28,
+`addi` 15, `subi` 10 — and every `addi`/`subi` immediate is > 8 (48, 15, 12,
+256, 64, …): the rewrite never misses. Of the 462 `addq`s, **332 have `a7` as
+destination**: they are `adjstack` popping ≤ 8 bytes of arguments after a
+call. 81 are on data registers, 36 on memory, 13 on other `An`.
+
+### The `cc -S` output is cc2's, not cc1's — a correction
+
+cc3's `doinstr()` prints `itab[opcode].i_name` **verbatim**; it rewrites
+nothing. Yet `cc -S` output prints `addq $8,a7` where `adjstack` emitted
+opcode 0. The only way that opcode reaches cc3 as 9 is through cc2's
+`encode()`, whose `retry` loop rewrites `n->n_attr` **in place** during
+`layout()`'s sizing pass — before `putrecord()` dumps the node in pass 1. So
+**`cc -S` runs cc2 in dump mode (`D23402000000`, `vflags1 & 0x02` at 0x7D46)
+and cc3 prints cc2's output** — post-peephole, post-relaxation, post-rewrite.
+in `T.s` the `jmp` at line 46 is followed by `L3:`, not a stranded `bra` — the signature is absent; treat the pipeline claim as inferred from the opcode evidence only. To see cc1's output, run cc3 on cc1's file directly, as the
+Bard's Tale session did to dump cc2's *input*. `CC3/optimizations.md` and
+GUIDE §3a said "viewer for cc1's output"; corrected.
+
+### Recognition rules
+
+* `addq`/`subq #n` ⇒ the immediate was 1..8, and it was written that way
+  (or as `−n` with a binary minus — `pass2` made them identical). `addi`/
+  `subi` ⇒ the immediate was > 8. A **negative** immediate on an `addi` does
+  not occur.
+* `addq #n,a7` after a `jsr` ⇒ argument pop of n ≤ 8 bytes; `lea n(a7),a7`
+  ⇒ more than 8.
+* `subq #n` vs `addq #n` tells you the sign the *source* used after
+  normalisation — `x − 3`, `x -= 3` and `x + (−3)` are indistinguishable.
+* `moveq` ⇒ cc1 chose it (a constant in −128..127 into a data register);
+  `move #imm` to a data register with a small constant does not occur.
+
 ## 5. Canonicalisation — `simpl` arms
 
 - **Comma hoisting** (0x0009DA, 0x000A24): `(a,b) OP c` → `a, (b OP c)`,

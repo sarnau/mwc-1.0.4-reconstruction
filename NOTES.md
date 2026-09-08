@@ -105,7 +105,7 @@ One per binary, all read out of the binaries. Indexed from `GUIDE.md` §3a.
 | `CC0/optimizations.md` | Constant folding only, and it runs **before `cvttab`**, so a folded constant's type comes from operand node kinds |
 | `CC1/optimizations.md` | Canonicalisation, algebraic identities, **strength reduction**, and first-fit (not least-cost) selection |
 | `CC2/peephole.md` | Eight live peepholes to a fixpoint — **and two counters that are dead** |
-| `CC3/optimizations.md` | Nothing. It is the viewer for cc1's output |
+| `CC3/optimizations.md` | Nothing. A viewer for any record stream — under `cc -S` it shows cc2's output |
 | `AS/optimizations.md` | Nothing — **no branch relaxation**, so a `bra.w` came from cc2 |
 | `LD/optimizations.md` | Nothing, but four decisions incl. the pre-grow slack |
 | `AR/optimizations.md` | Nothing but the `ranlib.sym` directory and its 150-second contract |

@@ -85,8 +85,10 @@ relocation tail.
 
 ## The prediction test — `T.C` / `T.s`
 
-`T.C` exercises four `GUIDE.md` claims; `T.s` is cc3's output for it
-(`cc -S`). Three claims held, one did not.
+`T.C` exercises four `GUIDE.md` claims; `T.s` is what `cc -S` printed for it.
+Note that is **cc2's output rendered by cc3** — the driver runs cc2 in dump mode
+before cc3 — so it is post-peephole and post-rewrite (`CC1/optimizations.md`
+§4j). Three claims held, one did not.
 
 **1. `!x` is emitted as a zero-comparison — CONFIRMED.**
 `tst 8(a6) / bne` and no `!@` operator anywhere. Consistent with cc0 never

@@ -38,9 +38,22 @@ Two kinds of record arrive in that stream:
   indented debug dump between two 64-column rules — and does so
   **unconditionally, ignoring the emit flag**.
 
-That last behaviour is what makes cc3 the project's viewer for **cc1's
-output**, i.e. for cc2's input. It is the instrument every measurement in
-`CC2/relocating-arms.md` was taken with.
+That last behaviour is what makes cc3 the project's viewer for **whatever
+record stream it is handed**. Two cautions, both learned the hard way:
+
+* **Under `cc -S` that stream is cc2's output, not cc1's.** The driver runs
+  cc2 in dump mode (`D23402000000` — `vflags1 & 0x02` at 0x7D46 is `F_ONEPASS`,
+  "dump") and cc3 prints the result, *after* the peephole fixpoint, `relax()`
+  and `encode()`'s in-place `+3`/`+6` opcode rewrites. cc3 itself rewrites
+  nothing — `doinstr()` prints `itab[opcode].i_name` verbatim — so an `addq`
+  or `cmpi` in `.s` output was cc2's doing. See `CC1/optimizations.md` §4j.
+* **To see cc1's output** — cc2's *input* — run cc3 directly on cc1's file,
+  as the Bard's Tale session did (`cpp/cc0/cc1/cc3`, variant `D23400000000`).
+  That is the stream every measurement in `CC2/relocating-arms.md` was taken
+  on.
+
+*(An earlier version of this file said cc3 was "the viewer for cc1's output";
+that is true only on the direct route.)*
 
 ## The one variant bit that matters
 
