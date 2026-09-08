@@ -73,7 +73,7 @@ the intermediate-file vocabulary shared between the passes.
 | Path | What it is |
 |---|---|
 | `README.md` | Front door and router — "what do you want to do" |
-| `GUIDE.md` | **For rebuilding a program compiled with this compiler.** Leads with the measured score (§0), the **triage ladder (§3)**, what the compiler optimises (§3a), and the levers (§4) |
+| `GUIDE.md` | **For rebuilding a program compiled with this compiler.** Leads with the measured score (§0), the **triage ladder (§3)**, what the compiler optimises (§3a), the **reverse instruction-idiom index** (§3a, "Reading an instruction back to its source"), and the levers (§4) |
 | `BRIEF.md` | The method, its instruments, and every failure mode this effort hit |
 | `NOTES.md` | This file — status index and open questions |
 
@@ -104,7 +104,7 @@ One per binary, all read out of the binaries. Indexed from `GUIDE.md` §3a.
 | `CPP/optimizations.md` | Nothing — but its `#if` folder is **16-bit** where cc0's is 32-bit, and macro expansion is where reconstruction loses the most |
 | `CC0/optimizations.md` | Constant folding only, and it runs **before `cvttab`**, so a folded constant's type comes from operand node kinds |
 | `CC0/integer-promotion.md` | `unsigned char` → **uint** (unsigned-preserving), pinning asr/lsr, divs/divu and signed/unsigned compares |
-| `CC1/optimizations.md` | Canonicalisation, algebraic identities, **strength reduction**, and first-fit (not least-cost) selection |
+| `CC1/optimizations.md` | Front-end optimisations (canonicalisation, identities, **strength reduction**, first-fit selection) **plus the instruction-idiom series §4a–§4q** — for every MWC idiom, which C construct produced it and where the choice was made |
 | `CC2/peephole.md` | Eight live peepholes to a fixpoint — **and two counters that are dead** |
 | `CC3/optimizations.md` | Nothing. A viewer for any record stream — under `cc -S` it shows cc2's output |
 | `AS/optimizations.md` | Nothing — **no branch relaxation**, so a `bra.w` came from cc2 |
@@ -386,6 +386,23 @@ cc2 sends opcode 8 to its catch-all. Suggestive, not proven - settling it
 means reading cc1's writer or cc2's opcode handlers.
 
 ## Still outstanding
+
+- **The instruction-idiom series is complete (2026-09-08).** `CC1/optimizations.md`
+  §4a–§4q now documents, for every idiom in MWC output, which C construct
+  produced it and which pass made the choice — shift signedness (`asr`/`lsr`),
+  `divs`/`divu` and the long-divide helpers, `muls`/`mulu` and pointer scaling,
+  the five widening idioms, `cmp`/`tst` and the no-`cmp #0` rule (0/2149),
+  `lea`/`pea`, `bra`/`jmp`, `movem`, `jsr` (no `bsr`), `addq`, `clr` (no
+  `moveq #0`), the ten `Bcc` and the signed/unsigned split, the `-I`/`-A`
+  rewrites, `swap` (no rotate — a libc marker), the value-context boolean (no
+  `Scc`), the byte-by-byte struct copy, and the three `switch` dispatch shapes.
+  A **reverse index** ("you see this instruction → it means this") is in
+  `GUIDE.md` §3a. The signedness of it all is pinned by
+  `CC0/integer-promotion.md` (`unsigned char` → uint, unsigned-preserving), and
+  the float ops by `FLOAT-ABI.md`. Every mnemonic and compound idiom found in
+  compiled code is covered; the only non-idioms left (`trap`, the rotates) are
+  library/startup markers, documented as such.
+
 
 - **External validation, 2026-09-07 — the Bard's Tale byte-match session.**
   Not this project's binaries, but this project's method applied to a real
