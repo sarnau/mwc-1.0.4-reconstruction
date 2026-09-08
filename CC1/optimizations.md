@@ -120,6 +120,81 @@ left only for `*=`. The divide and remainder gate is
 the wrong way for negatives) and is a useful recognition signal: a signed
 divide by a constant power of two in MWC output really is a `divs`.
 
+## 4a. `asr` or `lsr`? — read out of the tables, with one surprise
+
+The intermediate stream has **one** right-shift operator, `O_RSH` (0x1D). The
+machine space has two, `asr` (63–65) and `lsr` (66–68). The split is made in
+cc1's selector, in three separable decisions:
+
+**1. Direction comes from the `opcodetab` row, not the rule.** `<<` and `>>`
+**share the same 16 rules** — index entries 8 and 9 both point at 0xCBDA —
+and so do `<<=`/`>>=` (42 rules at 0xBCB4). A shift rule never knows which
+way it shifts; the macro op `C9`/`CA` reads `opcodetab[op − 0x14]` and the
+row supplies the mnemonic. Row 8 (`<<`) is `3C 3C`; row 9 (`>>`) is
+**`3F 42`** — column 0 = 0x3F `asr`, column 1 = 0x42 `lsr`.
+
+**2. Signedness comes from the rule, keyed on the LEFT operand's type.**
+`p_ltype` is a 1-based index into `typeclass[36]` (0x00CE7C), tested against
+`typeinfo[left->n_type].t_bit` where `t_bit = 1 << sizecode`. For the `>>`
+rules:
+
+| rules | `p_ltype` | class | left operand | macro entry | column op |
+|---|---|---|---|---|---|
+| 0, 2 | 10 | 0x0004 | **S16** | 0xB0E4 | `SZSELF, OPC0` → **asr** |
+| 1, 3 | 7 | 0x0010 | **S32** | 0xB0E4 | `OPC0` → **asr** |
+| 6, 8 | 9 | 0x0008 | **U16** | 0xB0EA | `SZSELF, OPC1` → **lsr** |
+| 7, 9 | 16 | 0x0020 | **U32** | 0xB0EA | `OPC1` → **lsr** |
+| 4, 5 / 10, 11 | as above | | count in a register (`rmode` 7) | 0xB0E7 / 0xB0EE | same split, operand `CF` |
+
+The macro pool is tail-merged, so the programs *look* identical past the
+entry: each entry emits its column op and then jumps (`F4`/`F5`) into a
+shared tail. Reading the bytes after the jump gives nonsense — follow the
+jump. Selection is first-fit, but S16/U16/S32/U32 are disjoint classes so
+no ordering question arises here.
+
+**3. Width comes from `SZSELF`** — the node's own type through `sizeop`
+(0x0073A8): byte-sized → opcode + 1 (`.b`), word-sized → + 0 (`.w`), anything
+else → + 2 (**`.l`**). So `asr.l`/`lsr.l` means the *result* type is 32-bit
+(S32, U32, pointer).
+
+### The surprise: a widened 16-bit operand always gets `asr.l`
+
+Rules 12–15 are the **widening** shifts — `p_type` 1 (32-bit result) with a
+16-bit left operand — and they do not split by signedness at the shift:
+
+| rule | left | program |
+|---|---|---|
+| 12 | S16 | `ext.l d0` then `SZSELF, OPC0` → **`asr.l`** |
+| 14 | U16 | `swap d0 / clr.w d0 / swap d0` (zero-extend) then jump into rule 12's tail → **`asr.l`** |
+
+The unsigned case zero-extends and then uses **asr**, not lsr. It is correct —
+a zero-extended value has bit 31 clear, so `asr.l` and `lsr.l` agree on it —
+but it means **`lsr.l` never appears for a widened `unsigned short`.** If you
+see `swap/clr.w/swap` followed by `asr.l`, the source operand was unsigned
+16-bit despite the arithmetic shift.
+
+### Where else a right shift comes from
+
+* **Strength reduction** (`§4`): `x / 2ⁿ` → `>>` **only when unsigned**, so
+  that path yields **lsr only**. A signed `/ 2ⁿ` stays `divs`. Hence an
+  `asr` in output never came from a divide: it is an explicit `>>` on a
+  signed operand, or —
+* **Signed bit-field extraction** (`getfield`, 0x006C68): `O_LSH` to the top
+  then `O_RSH` with the field's signed type → `lsl` then **asr**. An unsigned
+  field is `O_RSH` by the offset then `O_AND` with the mask → **lsr** then
+  `and`.
+* **cc1's constant folder** (`foldconst`, 0x0098xx region) does `lv >>= rv`
+  on a `long` — **always arithmetic**. `grabnval` zero-extends U8/U16
+  constants first, so 16-bit unsigned folds come out right; a **U32 constant
+  with bit 31 set folds arithmetically**, which is wrong. *(Read from the
+  transcription; not tested on hardware.)*
+* **cpp's `#if`** (`CPP/optimizations.md`): `>>` is `asr` on 16-bit signed.
+
+**One thing not read here:** whether `unsigned char >> n` is `asr` or `lsr`
+depends on how cc0's `cvttab` promotes `unsigned char` — to `int` (signed →
+asr) or `unsigned int` (→ lsr). The rule above is stated on the type the
+`>>` node carries *after* cc0's promotion.
+
 ## 5. Canonicalisation — `simpl` arms
 
 - **Comma hoisting** (0x0009DA, 0x000A24): `(a,b) OP c` → `a, (b OP c)`,
