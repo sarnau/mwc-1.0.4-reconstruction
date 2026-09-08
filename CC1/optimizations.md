@@ -1214,6 +1214,120 @@ used a comparison/`!`/`&&`/`||` **as a value**, not as an `if` condition.
 * `&&`/`||` as a value get the same treatment; as an `if` condition they are
   short-circuit branches (§4e, `emit()`'s `O_ANDAND`/`O_OROR` arm).
 
+## 4p. A struct or array copy — a byte-by-byte `dbf` loop, always
+
+`struct a = b`, passing a struct by value, or `return aStruct` is lowered by
+`mkblkmove` (0x006442) into `(Ptb)&dst = (Ptb)&src` with `n_val` = the byte
+size (`Ptb` = type 13, a "pointer-to-block"). The `=` rule 0 for a `Ptb` node
+emits a **byte-by-byte** copy loop:
+
+    move.w  #size, d0
+    bra.b   L1              ; post-tested
+L2: move.b  (src), (dst)
+    addq    #1, src         ; addq #1 on BOTH pointers
+    addq    #1, dst
+L1: dbf     d0, L2
+
+**It is always `move.b`, one byte at a time, regardless of size or
+alignment.** There is no word/long copy for an even, aligned struct, and no
+`movem` block move — a 100-byte struct assignment is a 100-iteration loop of
+single-byte moves. So the cost of copying a struct is linear in its byte size
+with a large constant, and the loop shape is identical for a 2-byte struct and
+a 2000-byte one (only the `#size` immediate differs).
+
+The two pointers advance with `addq #1` (not `(src)+`/`(dst)+` auto-increment
+in the rule, though cc2 may fold the address form later). The loop is
+post-tested: the initial `bra` jumps to the `dbf`, so a zero-size block copies
+nothing.
+
+### Recognition rules
+
+* `move.w #N,d0 / bra / move.b …/ addq #1 …/ addq #1 …/ dbf d0` ⇒ a **struct
+  or array copy** of N bytes — a `struct` assignment, by-value argument, or
+  struct return. N is the `sizeof`.
+* A struct copy is **never** `movem` or a word/long loop — if you see a
+  register-block move or a `move.l` loop, it is not a MWC struct copy.
+* The same shape with the size in a register rather than an immediate ⇒ a
+  variable-length block (rare; MWC uses it for `Ptb` of computed size).
+
+## 4q. A `switch` — three dispatch shapes, chosen by density
+
+`doswitch` (0x00502A) picks one of three shapes from the (already
+ascending-sorted, §cc0) case list. `lo`/`hi` are the lowest/highest keys,
+`range = hi − lo`, `ncase` the count.
+
+### 1. One or two cases — a compare chain (`ncase < 3`)
+
+    tst.w   d0            ; or  cmp.w #v,d0  for a non-zero key
+    beq     Lcase
+    …                     ; one tst/cmp + beq per case
+    bra     Ldefault
+
+No table. `case 0` is `tst` (§4e). This is what a 1–2 case `switch` looks like
+— indistinguishable from an `if`/`else if` chain, because it *is* one.
+
+### 2. Dense keys — a jump table (`range > 0 && ncase*3 >= range`)
+
+When the cases fill at least a third of their span:
+
+    [sub.w #lo,d0]        ; normalise to 0-based (add.w if lo<0; omitted if lo==0)
+    cmp.w  #range,d0
+    bhi    Ldefault       ; unsigned range check (§4l)
+    asl.w  #2,d0          ; x4 for long entries
+    movea.w d0,a0
+    adda.l #Ltab,a0
+    movea.l (a0),a0
+    jmp    (a0)
+    Ltab: .long Lc0, Lc1, …   ; one entry per value in [lo..hi], holes -> default
+
+The `asl #2 / movea / jmp (a0)` is the dense-switch signature. The table lives
+in **segment 2 (`.shrd`, shared/read-only data)** — dispatch tables are pure
+data.
+
+### 3. Sparse keys — a `dbeq` linear search (otherwise)
+
+    movea.l #Ltab,a0
+    move.w  #ncase,d1
+    bra.b   Lloop
+Lback: addq.w #4,a0
+Lloop: cmp.w  (a0)+,d0
+    dbeq   d1,Lback       ; found (eq) or ran out (d1 -> -1)
+    movea.l (a0),a0
+    jmp    (a0)
+    Ltab: .word v0 .long Lc0  .word v1 .long Lc1  …  .word v0 .long Ldefault
+
+The `cmp (a0)+ / dbeq` loop is the sparse-switch signature. Note the **dead
+sentinel**: one extra `{value, label}` pair duplicating the *lowest* key
+(`cases[0]`) with the default label, so a run that falls off the end lands on
+`{something, default}` — the pair whose target is `default`. (This sentinel is
+the one whose relation to `getnode()` was settled in the `putnode` work; the
+duplicated key is `cases[0]`, the lowest.)
+
+### The decision, and what it tells you
+
+    ncase < 3                     -> compare chain (shape 1)
+    ncase*3 >= range (and range>0)-> jump table   (shape 2)
+    otherwise                     -> dbeq search   (shape 3)
+
+So **the shape reveals the case values' shape**: a jump table means the keys
+were dense (≥ 1/3 fill) — consecutive or nearly so; a `dbeq` search means they
+were sparse — scattered constants. Both put their table in `.shrd`, both end
+in `jmp (a0)` (§4g), and the stranded `bra` after that `jmp` is cc2's arm-4b
+relic (§4g). The keys are always ascending because cc0 sorts them, so the
+table order is not the source order.
+
+### Recognition rules
+
+* `asl.w #2,d0 / movea / adda #tab / jmp (a0)` ⇒ a **dense** `switch` (a jump
+  table); the case values are consecutive/near-consecutive from `lo`.
+* `cmp.w (a0)+,d0 / dbeq d1,…/ jmp (a0)` ⇒ a **sparse** `switch` (a linear
+  search); the values are scattered. The `{word,long}` table lists them
+  ascending with a default sentinel.
+* a short `tst`/`cmp #v` + `beq` chain ending in `bra` ⇒ a 1–2 case `switch`
+  (or an `if` chain — they compile the same).
+* the dispatch table is always in `.shrd`; its order is **ascending by key**,
+  not source order.
+
 ## 5. Canonicalisation — `simpl` arms
 
 - **Comma hoisting** (0x0009DA, 0x000A24): `(a,b) OP c` → `a, (b OP c)`,
