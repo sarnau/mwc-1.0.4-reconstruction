@@ -236,17 +236,29 @@ the node to `modxfun()` (0x006698), which **builds the helper's name** from
 `typeletter[]` (`"iuiulvfdbiippp"` by sizecode — `'l'` = S32, `'v'` = U32)
 and the operation suffix:
 
-| result type | `/` | `%` | (`*`) |
-|---|---|---|---|
-| S32 | `lrdiv` | `lrrem` | `lrmul` |
-| U32 | `vrdiv` | `vrrem` | `vrmul` |
+| result type | operand by address | operand by value |
+|---|---|---|
+| S32 `/` `%` `*` | **`lldiv` `llrem` `llmul`** | `lrdiv` `lrrem` `lrmul` |
+| U32 `/` `%` `*` | **`vldiv` `vlrem` `vlmul`** | `vrdiv` `vrrem` `vrmul` |
 
-Those six are exactly `rtname[]` at DATA 0x00CF42. The compound `/=` and
-`%=` on longs have their own rules (6–8) that inline the call —
-`move.l right`, `move.l left`, `jsr <helper>`, `add #8` (`icons[0]`) — with
-`RTSYM3`/`4`/`5`/`6` chosen by the left class exactly as the word rules choose
-their column. **A `jsr lrdiv`/`vrdiv` is a long division, and the `l`/`v` is
-its signedness.**
+> **CORRECTED.** This table first listed only `lrdiv`/`vrdiv`/`lrrem`/`vrrem`
+> as the plain-divide helpers, copied from `rtname[]`. Compiling
+> `emulation/T6.C` with the real toolchain shows `long / long` → **`jsr
+> lldiv`**, `unsigned long / unsigned long` → **`jsr vldiv`**, and
+> `long * 3` → `jsr lrmul`. The **first** letter is the signedness
+> (`typeletter[]`: `l` S32, `v` U32). The **middle** letter is not — it is
+> `memarg()`'s verdict on the *operand* (0x006966): `l` = passed by address,
+> `r` = by value, the same convention as the float helpers in
+> `FLOAT-ABI.md`. A widened constant is a value, hence `lrmul` for `* 3`.
+> `rtname[]`'s six are exactly the `r` forms because the compound-assign
+> rules push both operands as values; `LIBC.A` carries both families.
+
+The compound `/=` and `%=` on longs have their own rules (6–8) that inline
+the call — `move.l right`, `move.l left`, `jsr <helper>`, `add #8`
+(`icons[0]`) — with `RTSYM3`/`4`/`5`/`6` (`lrdiv`/`vrdiv`/`lrrem`/`vrrem`)
+chosen by the left class exactly as the word rules choose their column. **A
+`jsr` to any of these twelve is a long divide/remainder/multiply, and the
+first letter is its signedness.**
 
 ### Consequences for reading MWC output
 
@@ -271,6 +283,72 @@ its signedness.**
 
 **Not read here**, as for the shift: how cc0's `cvttab` promotes `unsigned
 char` decides whether `uc / n` reaches these rules as S16 or U16.
+
+## 4c. `muls` or `mulu` — and the pointer-scaling exception
+
+`opcodetab` row 2 (`*`) and row 12 (`*=`) are **`67 68`**: column 0 = 0x67
+`muls`, column 1 = 0x68 `mulu`. The 68000's `muls`/`mulu` are **16 × 16 →
+32**, so unlike divide there is no widening of the operand; the *result* is
+what widens.
+
+**Four `*` rules, keyed on the LEFT operand's class:**
+
+| rule | node (result) | left | program |
+|---|---|---|---|
+| 0 | S16+U16 | **S16** | `OPC0` → **`muls`** |
+| 2 | S16+U16 | **U16** | `OPC1` → **`mulu`** |
+| 1 | **S32+U32+Ptr+Ptb** | S16 | `OPC0` → **`muls`**, 32-bit result used as is |
+| 3 | **S32+U32+Ptr+Ptb** | U16 | `OPC1` → **`mulu`** |
+
+Rules 0/2 are the ordinary `int` multiply. Rules 1/3 are the hardware's
+16 × 16 → 32 used for a 32-bit result — and they have a producer only
+because of one bit.
+
+**A genuine `long` multiply never uses `muls`.** `xform()` sets `needcall`
+for any `*`/`/`/`%` whose node type has `typeflags & 0x01`, and hands it to
+`modxfun()`. Measured on `T6.C`: `long * long` → `jsr llmul`, `unsigned long
+* unsigned long` → `jsr vlmul`, and even **`long * 3` → `jsr lrmul`** — the
+special case at 0x006xxx widens the short constant to S32 in place *so that*
+the helper sees two longs, rather than using `muls`.
+
+**The exception is pointer scaling, and it is a one-bit accident.**
+`typeflags[]` is `S32=0x11, U32=0x15, Fld32=0x01, Ptb=0xC5` — bit 0x01 set —
+but **`Ptr = 0x80`, bit 0x01 clear.** cc0 lowers `p + i` to
+`p + (i * sizeof *p)` and wire-types that multiply **Ptr** (a node with a
+derivation list becomes Ptr regardless — `cc0.c`, `fixtree` (b)). So the
+scaling multiply skips `needcall`, reaches selection with a 32-bit result
+class, and matches rule 1 or 3. Empirical, in cc1's own code at 0x000720:
+
+    move.b  $2(a5),d0        ; a sizecode, S8
+    ext.w   d0
+    muls.w  #$a,d0           ; x 10 = sizeof(struct typeinfo)   <- rule 1
+    movea.l d0,a0
+    adda.l  #$d1c8,a0        ; &typeinfo[n]
+
+A signed index gives `muls`, an unsigned one `mulu`, and the 32-bit product
+goes straight into an address register.
+
+**Powers of two never multiply at all.** `mulreduce` (§4) rewrites `x * 2ⁿ`
+to `x << n` for **both** signednesses, tried on *either* operand for `*`,
+plus `x*0` → `0` and `x*1` → `x` (`pass0`, 0x001476). So array-of-`int`,
+`long` and pointer indexing is `lsl`; `muls`/`mulu` scaling appears only for
+element sizes that are not a power of two — 10, 12, 14, 22 …
+
+### Recognition rules
+
+* `muls.w` ⇒ the left operand's type was signed 16-bit (or a signed index);
+  `mulu.w` ⇒ unsigned.
+* `muls`/`mulu` followed by `movea.l`/`adda.l` or used as a long ⇒ **pointer
+  scaling** (rules 1/3), the element size being the immediate. Followed by
+  `move.w` ⇒ an ordinary `int` product.
+* `jsr llmul`/`lrmul`/`vlmul`/`vrmul` ⇒ a real `long` multiply, first letter
+  the signedness — and if the source had `long * <small constant>`, expect
+  the `r` form with the constant pushed as a long.
+* `lsl` where you expected a multiply ⇒ the multiplier was a power of two.
+* Six `mulu.w` in **every** binary (ME 0x007700–0x007712 and the same in all
+  ten others) are the bundled libc's own long-multiply routine — the classic
+  three-`mulu` 32 × 32 — not compiled user code. Subtract them before
+  counting.
 
 ## 5. Canonicalisation — `simpl` arms
 
