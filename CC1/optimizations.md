@@ -165,7 +165,7 @@ Rules 12–15 are the **widening** shifts — `p_type` 1 (32-bit result) with a
 | rule | left | program |
 |---|---|---|
 | 12 | S16 | `ext.l d0` then `SZSELF, OPC0` → **`asr.l`** |
-| 14 | U16 | `swap d0 / clr.w d0 / swap d0` (zero-extend) then jump into rule 12's tail → **`asr.l`** |
+| 14 | U16 | `swap d0 / clr.w d0 / swap d0` (zero-extend; all three on `NREG1`) then jump into rule 12's tail → **`asr.l`** |
 
 The unsigned case zero-extends and then uses **asr**, not lsr. It is correct —
 a zero-extended value has bit 31 clear, so `asr.l` and `lsr.l` agree on it —
@@ -194,6 +194,83 @@ see `swap/clr.w/swap` followed by `asr.l`, the source operand was unsigned
 depends on how cc0's `cvttab` promotes `unsigned char` — to `int` (signed →
 asr) or `unsigned int` (→ lsr). The rule above is stated on the type the
 `>>` node carries *after* cc0's promotion.
+
+## 4b. `divs` or `divu` — or neither: read out of the tables
+
+Same three decisions as the shift, plus a fourth the 68000 forces.
+
+**The hardware constraint comes first.** `divs`/`divu` are **32 ÷ 16 → 16-bit
+quotient (low word) + 16-bit remainder (high word)**. So cc1 uses them only
+when the **result is 16-bit**: every `/` and `%` rule has node class
+`S16+U16` and a 16-bit divisor (`right = S16+U16`). A 32-bit result never
+reaches these rules at all (below).
+
+**Direction/operation from the `opcodetab` row.** Row 3 (`/`) and row 4 (`%`)
+are both **`65 66`** — column 0 = 0x65 `divs`, column 1 = 0x66 `divu`; rows 13
+and 14 (`/=`, `%=`) the same. `%` differs from `/` only by a trailing `swap`
+to bring the remainder down from the high word.
+
+**Signedness from the rule, keyed on the LEFT operand's class** — and the
+rule also supplies the widening of the dividend to 32 bits, which is where
+the signedness actually shows in the code:
+
+| op | rule | left class | program |
+|---|---|---|---|
+| `/` | 0 | S32 \| Ptr (already 32-bit) | `divs` |
+| `/` | 1 | **S16** | `ext.l d0` then **`divs`** |
+| `/` | 2 | **U16** | `and.l #$FFFF,d0` then **`divu`** |
+| `%` | 0–2 | as above | same, then **`swap d0`** |
+| `/=` | 0 | S16 | `move.w`, `ext.l`, `divs`, `move.w` back |
+| `/=` | 1 | U16 | `clr.l`, `move.w`, `divu` |
+| `/=` | 3 / 4 | S8 / U8 | `move.b`, `ext.w`, `ext.l`, `divs` / `clr.l`, `move.b`, `divu` |
+| `/=`, `%=` | 2, 5, 8 | Fld8 / Fld16 / Fld32 | column 1 — **`divu` / `vrdiv`** regardless (fields are divided unsigned) |
+
+(`LCON1` is `lcons[0]` = 0xFFFF; the traces are from the macro pool with
+backward jumps resolved as `target = F5addr − n`, per `c = *pc++` at 0x0022E8.
+The zero-extend before `divu` is the recognition signal: `and.l #$FFFF` or
+`clr.l/move.w` in front of a divide means the dividend was unsigned.)
+
+**32-bit operands never divide inline.** `xform()` sets `needcall` when the
+result is 32-bit (`typeflags[t] & 0x01`) and `op` is in `MUL..REM`, and hands
+the node to `modxfun()` (0x006698), which **builds the helper's name** from
+`typeletter[]` (`"iuiulvfdbiippp"` by sizecode — `'l'` = S32, `'v'` = U32)
+and the operation suffix:
+
+| result type | `/` | `%` | (`*`) |
+|---|---|---|---|
+| S32 | `lrdiv` | `lrrem` | `lrmul` |
+| U32 | `vrdiv` | `vrrem` | `vrmul` |
+
+Those six are exactly `rtname[]` at DATA 0x00CF42. The compound `/=` and
+`%=` on longs have their own rules (6–8) that inline the call —
+`move.l right`, `move.l left`, `jsr <helper>`, `add #8` (`icons[0]`) — with
+`RTSYM3`/`4`/`5`/`6` chosen by the left class exactly as the word rules choose
+their column. **A `jsr lrdiv`/`vrdiv` is a long division, and the `l`/`v` is
+its signedness.**
+
+### Consequences for reading MWC output
+
+* **`divu` by a power-of-two constant never appears.** `simpl` (0x000D94 arm)
+  rewrites an *unsigned* `/ 2ⁿ` to `>>` and `% 2ⁿ` to `& (2ⁿ−1)` before
+  selection. So a `divu` in output means the divisor was **not** a
+  compile-time power of two.
+* **`divs #2`, `divs #4` … do appear**, because a signed `/ 2ⁿ` is correctly
+  *not* reduced (an arithmetic shift rounds toward −∞). A `divs` by a power
+  of two therefore tells you the operand was signed.
+* `divs` ⇒ signed 16-bit result. Preceded by `ext.l` ⇒ the left operand was
+  `int`/`short`; not preceded by an extension ⇒ it was already `long` (or a
+  pointer). `divu` ⇒ unsigned 16-bit result, and the preceding `and.l #$FFFF`
+  or `clr.l`/`move.w` says so.
+* `swap` immediately after a divide ⇒ `%`, not `/`.
+* **Constant folding** goes through 32-bit *signed* arithmetic in both front
+  ends — cc0's `fold()` calls the libc helpers at 0x0098AA/0x009924, cc1's
+  `foldconst` does `lv / rv` on `long`s — after `grabnval` zero-extends U8/U16
+  constants. So unsigned 16-bit constant divides fold correctly; a **U32
+  constant with bit 31 set folds as negative**. *(Read from the
+  transcriptions; not tested on hardware.)*
+
+**Not read here**, as for the shift: how cc0's `cvttab` promotes `unsigned
+char` decides whether `uc / n` reaches these rules as S16 or U16.
 
 ## 5. Canonicalisation — `simpl` arms
 
