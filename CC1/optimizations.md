@@ -538,6 +538,86 @@ register is normal MWC output**, not a sign of an intervening statement.
 * The Bcc, not the `cmp`, carries signedness: `bhi`/`bcc`/`bls`/`bcs` ⇒
   unsigned operands.
 
+## 4f. `lea` or `pea` — the same address, two goals; and why statics get neither
+
+`&` has **no rule of its own**: `O_ADDR` (0x33) is index entry 31 with zero
+rules. An address-of is not selected as a node; it is an *ingredient* of an
+effective address, folded by `addrmode()` (0x0056DC) into the operand of
+whatever instruction consumes it. So `lea` and `pea` come from the rules of
+the **parent** — and only six rules in the 499 carry either:
+
+| rule | shape | goal | code |
+|---|---|---|---|
+| `+` r0, `-` r0 | `An ± word-constant` | **push** | **`pea d16(An)`** |
+| `+` r1, `-` r1 | `An ± word-constant` | **→ address register** | **`lea d16(An),Am`** |
+| `=` r1, r56 | pointer `=` `An ± const` | effect | `lea d16(An),Am` then `move.l` |
+
+**Same address expression, and the goal alone decides**: on its way to the
+stack it is `pea`, on its way to a register it is `lea`.
+
+### Why `&local` fits those rules, and `&static` never does
+
+`xform()` (0x005ED4) rewrites every frame-relative leaf into an explicit
+indirection through the frame pointer:
+
+    leaf(auto, off)   ->   *@( reg(a6) + off )
+
+so `&local` is `&*(a6 + off)`, `simpl` collapses `&*` (0x000D3C), and what
+remains is a `+` node with an `An` leaf on the left and a word constant on
+the right — precisely the six rules above. Hence **`pea -N(a6)` /
+`pea N(a6)`** for `&local` and `&param` as call arguments (68 of ME's 74
+`pea`s), and `pea d16(An)` for `&p->member` / `&a[k]` with the base in a
+register (the other 6).
+
+A **static** never gets there. `addrmode()`'s `O_ADDR` case (0x005720)
+resolves the child and then, unless its `c` flag says "an address is wanted,
+not a value", rewrites the operand to **immediate**
+(`*fp = (*fp & 0xFFC0) | 0x3C`). So `&global`, an array name, or a string
+literal reaches the stack as **`move.l #sym,-(a7)`** — never `pea`:
+
+    pea     8(a6)              ; &param   (a double, by address)
+    move.l  $L9,-(a7)          ; "format" — immediate, not pea
+    move.l  $_stderr_,-(a7)    ; &stderr  — immediate, not pea
+    jsr     fprintf_
+
+Measured in ME: `pea abs.l` **0**, `lea abs.l,An` **0**. (all 4 of ME's `lea d16(pc)` sit in the bundled libc (>= 0x005E96), not in compiled code.)
+
+### The other `lea`: it is usually not an address computation at all
+
+The most frequent `lea` in MWC output is **`lea N(a7),a7`** — `adjstack()`
+(0x0071AA) popping call arguments:
+
+    n in 1..8   ->  add.w #n,a7        n in -8..-1  ->  sub.w #-n,a7
+    otherwise   ->  lea   n(a7),a7
+
+25 of ME's 45 `lea`s are that. The remainder are the address-register goal
+above: `lea d16(a6),An` (6 — `&local` into a pointer) and `lea d16(An),Am`
+(9 — `p + const` into a pointer).
+
+### When an argument is passed by address at all — `memarg()` (0x006966)
+
+For a runtime helper the operand goes **by address** (the `l` name form,
+§4b) when it is a memory reference of the expected type — `r->n_op == O_IND`,
+or absolute memory (`n_mode & 0x08000000`) — and by value otherwise. A
+by-address operand is then `&r`, which lands in the rules above: `pea` for
+a frame slot (`pea 8(a6)` before `jsr ilcmp` in `FACTOR.s`), `move.l #sym`
+for a static. So the `l`/`r` letter in `ilcmp`/`drdiv` and the
+`pea`-vs-`move.l` in front of it are the same decision seen twice.
+
+### Recognition rules
+
+* `pea d16(a6)` ⇒ `&local` or `&param` as a call argument — or a `double`
+  going to a float helper by address.
+* `pea d16(An)` ⇒ `&p->member` / `&a[const]` as an argument, base already in
+  a register.
+* `move.l #sym,-(a7)` ⇒ the address of a static, an array, or a string. It
+  is **not** a value being passed; MWC never `pea`s a static.
+* `lea N(a7),a7` ⇒ popping N > 8 bytes of arguments. Not an address.
+* `lea d16(a6),An` / `lea d16(An),Am` ⇒ the *same* expressions as the two
+  `pea` rows, assigned to a pointer variable or used as a base.
+* `lea d16(pc),An` ⇒ hand-written library assembly; cc1 has no pc-relative
+  form.
+
 ## 5. Canonicalisation — `simpl` arms
 
 - **Comma hoisting** (0x0009DA, 0x000A24): `(a,b) OP c` → `a, (b OP c)`,
