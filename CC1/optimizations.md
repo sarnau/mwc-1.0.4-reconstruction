@@ -350,6 +350,93 @@ element sizes that are not a power of two — 10, 12, 14, 22 …
   three-`mulu` 32 × 32 — not compiled user code. Subtract them before
   counting.
 
+## 4d. `ext.l` or `and.l #$FFFF` — the widening idioms, and why there are five
+
+Widening is a **conversion**, so it lives under `Cast`/`Conversion` (index
+entries 45 and 46 point at the *same* 73-rule block at 0xC654 — cc1 never
+distinguishes an explicit cast from an implicit conversion) plus the inline
+widenings that `/`, `%`, `>>` and the compound ops carry in their own rules.
+The rule keys are the source class (`p_ltype`), the destination class
+(`p_type`), **where the operand is** (`p_lmode`: 7 = already in a data
+register, 20 = in memory) and **what the parent wants** (`p_goal`, via
+`goalclass[]`: 1 = *into an address register*, 2 = *into a data register*,
+0 = for effect, 3 = push). That last one is what makes `ext.l` optional.
+
+### Sign-extend, S16 → 32
+
+| where the operand is | parent wants | rule | code |
+|---|---|---|---|
+| in a data register | data register | 27 | **`ext.l dN`** |
+| in memory | data register | 22 | `move.w mem,dN` then **`ext.l dN`** |
+| either | **address register** | 20, 25 | **`movea.w src,aN` — no `ext.l` at all** |
+| inside `/` `%` `>>` `*=` … | (operator) | op rules | `ext.l` inline before the operator |
+
+The address-register case is the one worth knowing: `movea.w` sign-extends
+in hardware, so a `short` index added to a pointer, or a `short` stored into
+a pointer, never shows an `ext.l`. Absence of `ext.l` next to an `aN` does
+not mean the value was already long.
+
+### Zero-extend, U16 → 32 — three idioms, chosen by rule
+
+| where the operand is | parent wants | rule | code |
+|---|---|---|---|
+| in a data register | data register | 28 | **`swap dN / clr.w dN / swap dN`** |
+| in memory | data register | 24 | **`clr.l dN` then `move.w mem,dN`** |
+| either | address register | 23, 26 | zero-extend in a *scratch data register* by one of the two above, then `move.l dX,aN` — because `movea.w` would sign-extend |
+| **dividend of `/` or `%` only** | (operator) | `/` r2, `%` r2 | **`and.l #$FFFF,dN`** |
+
+Scanned across all 499 rules: **`and.l #$FFFF` (`LCON1`) occurs in exactly
+two — `/` rule 2 and `%` rule 2.** `swap/clr.w/swap` occurs in 51 rules and
+`clr.l`+`move` in 20. So **`and.l #$FFFF` in MWC output means "unsigned
+16-bit dividend about to be `divu`'d"** and nothing else; every other
+unsigned widening is one of the other two. (Why the divide rules differ is
+not decidable from the table — same 6 bytes, `and.l #imm` is 4 cycles slower
+than `swap/clr/swap`; different rule author, most likely.)
+
+### Byte → word — the integer promotion of `char`
+
+| source | in register | from memory |
+|---|---|---|
+| S8 | **`ext.w dN`** (rule 16) | `move.b mem,dN` then `ext.w dN` (14) |
+| U8 | **`and.w #255,dN`** (`ICON3`, rule 17) | `clr.w dN` then `move.b mem,dN` (15) |
+| S8 → 32 | — | `move.b`, `ext.w`, `ext.l` (18) |
+| U8 → 32 | — | `clr.l dN` then `move.b mem,dN` (19) |
+
+And **narrowing to `char` is the same instructions**: a cast to `char` in a
+register is `ext.w` (rule 34), to `unsigned char` is `and.w #255` (35) —
+because cc1 keeps chars in word registers, "truncate to 8 bits" is "re-extend
+from the low byte". Narrowing 32 → 16 is a bare `move.w` of the low half
+(rule 29, via `MOD2` on a memory operand), or nothing at all in branch
+context (rule 31, `tst.w`).
+
+### One rule that does not match the others — flagged, not asserted
+
+Rule 21: destination **U32 specifically**, source S16, from memory, into a
+data register → `clr.l dN` then `move.w mem,dN` — a **zero**-extend of a
+signed short being converted to `unsigned long`. It sits before rule 22
+(all 32-bit destinations, `move.w` + `ext.l`), so first-fit gives it the
+case. Every other S16 → 32 path sign-extends — including rule 27, which
+covers U32 when the operand is *already in a register* (`ext.l`), and rules
+20/25 into an address register (`movea.w`). So by the table,
+`(unsigned long) s` yields `0x0000FFFF` for `s == -1` if `s` was loaded from
+memory for the conversion, and `0xFFFFFFFF` if it happened to be in a
+register. *Read from the rule table only; not tested on hardware.* It is a
+one-line test on the emulator, and worth running before relying on either
+reading.
+
+### Recognition rules
+
+* `ext.l` ⇒ signed 16-bit widened to long in a data register. `move.w`+`ext.l`
+  ⇒ the source was in memory.
+* `movea.w` ⇒ a 16-bit *signed* value going into an address register, already
+  widened by the hardware. Never preceded by `ext.l`.
+* `swap/clr.w/swap` ⇒ unsigned 16-bit widened in a data register;
+  `clr.l`+`move.w` ⇒ the same from memory; either followed by `move.l dX,aN`
+  ⇒ an unsigned index reaching a pointer.
+* **`and.l #$FFFF` ⇒ an unsigned 16-bit dividend, and a `divu` follows.**
+* `ext.w` ⇒ `char`; `and.w #255` ⇒ `unsigned char` — for both widening *and*
+  narrowing.
+
 ## 5. Canonicalisation — `simpl` arms
 
 - **Comma hoisting** (0x0009DA, 0x000A24): `(a,b) OP c` → `a, (b OP c)`,
