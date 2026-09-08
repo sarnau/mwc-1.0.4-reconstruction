@@ -1095,6 +1095,59 @@ Two things worth reading off it:
 * None of the ten is a cc1 rule; all are cc2 rewrites of a base opcode, so
   their presence tells you the *operand form*, never a source-level choice.
 
+## 4n. `swap` or a rotate — MWC never emits a rotate
+
+**MWC emits no `rol` or `ror` at all, and no `roxl`/`roxr` from compiled
+code.** C has no rotate operator, cc1 recognises no rotate idiom, and the
+numbers bear it out: across all eleven binaries, **every** `rol`/`ror`/`roxl`/
+`roxr` is in the **hand-written libc** — 0 in any compiled function. `swap`,
+by contrast, is a genuine cc1 idiom with three specific sources.
+
+### `rol`/`ror` do not even have an opcode
+
+cc1's intermediate opcode space has a five-mnemonic shift block —
+`lsl asr lsr roxl roxr` (indices 60–74), no `rol`/`ror` slot anywhere. And
+**no cc1 rule emits `roxl`/`roxr` either** (scanned all 499: zero). So the
+rotates that appear in the binaries were assembled by `as` from library
+source, not generated:
+
+* `ror.w #8` / `rol.w #8` — the byte-order swap in libc's PDP-11 long-order
+  conversion (one routine per binary that does it).
+* `roxr.l #1` / `roxl.l #1` on `d2`/`d0` — the shift-through-carry in libc's
+  64-bit divide/multiply helper, at exactly one site per binary.
+
+A `rol`/`ror`/`roxl`/`roxr` in a disassembly is therefore a **libc marker**,
+not compiled C.
+
+### `swap` comes from three idioms, all in cc1's rules
+
+`swap` (opcode 0x72 = index 114) exchanges a data register's two 16-bit
+halves. cc1's rules emit it for:
+
+1. **Unsigned 16→32 zero-extension** — `swap dN / clr.w dN / swap dN` clears
+   the high half (§4d). The register-source zero-extend.
+2. **The remainder of `%` / `%=`** — `divs`/`divu` leave the remainder in the
+   high word, so `%` is the divide followed by `swap dN` to bring it down
+   (§4b). All 3 of ME's compiled `swap`s are this.
+3. **A widened `unsigned short` before a shift** — the `swap/clr.w/swap`
+   zero-extend inside the widening shift rules (§4a).
+
+So a bare `swap` is never a rotation of data — it is one of these three
+mechanical steps, and *which* one is set by its neighbours: `clr.w` beside it
+⇒ zero-extension; a `divs`/`divu` before it ⇒ a remainder.
+
+### Recognition rules
+
+* `rol`/`ror`/`roxl`/`roxr` ⇒ **hand-written libc**, never compiled C — a
+  reliable marker of the library boundary.
+* `swap` next to `clr.w` (as `swap/clr.w/swap`) ⇒ an **unsigned** value
+  widened 16→32 in a data register.
+* `swap` right after `divs`/`divu` ⇒ the **remainder** of `%`/`%=` being
+  fetched from the high word.
+* `swap` alone is never a `<<16`/`>>16` the source asked for; MWC would use
+  `lsl`/`lsr` (or `ext.l`/`clr.w`) for those. It is always halves-exchange in
+  service of one of the three idioms above.
+
 ## 5. Canonicalisation — `simpl` arms
 
 - **Comma hoisting** (0x0009DA, 0x000A24): `(a,b) OP c` → `a, (b OP c)`,

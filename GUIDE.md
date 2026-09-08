@@ -783,6 +783,8 @@ account is `CC1/optimizations.md` §4a–§4m; this is the lookup.
 | `bgt`/`bge`/`ble`/`blt` | a **signed** comparison | 4l |
 | `bhi`/`bhs`/`bls`/`blo` (a.k.a. `bcc`/`bcs`) | an **unsigned** comparison — an `unsigned`/pointer/`unsigned char` operand | 4l |
 | any `Bcc` | the **inverse** of the source condition (cc0 jumps around the inline arm on false) — negate it to read the source | 4l |
+| `swap` | a register's halves exchanged — never a rotate: beside `clr.w` = unsigned 16→32 widen, after `divs`/`divu` = the remainder of `%` | 4n |
+| `rol`/`ror`/`roxl`/`roxr` | **hand-written libc** — MWC compiles no rotate (C has no rotate operator); a reliable library-boundary marker | 4n |
 | `movea`/`adda`/`cmpa`/`suba` | the destination is an **address register** — pointer work | 4m |
 | `andi`/`ori` on a just-loaded value | almost always **bit-field** access, not a source `&`/`|` | 4m |
 
