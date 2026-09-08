@@ -743,6 +743,54 @@ above depends on it.
 
 ---
 
+### Reading an instruction back to its source — the idiom index
+
+The most transferable product of this reconstruction is a **reverse map**: you
+see an instruction in a disassembly and it tells you what the C source must
+have been, because MWC's choices are deterministic and narrow. The full
+account is `CC1/optimizations.md` §4a–§4m; this is the lookup.
+
+| you see… | it means | § |
+|---|---|---|
+| `asr` | signed `>>` (a `char`/`int`/`long`), or a signed bit-field extract | 4a |
+| `lsr` | **unsigned** `>>` — the operand is `unsigned`/`unsigned char`; also an unsigned `/2ⁿ` | 4a |
+| `divs` / `divu` | signed / **unsigned** 16-bit `/` or `%`; a `divs #2ⁿ` means a signed power-of-two divide (not strength-reduced) | 4b |
+| `jsr lldiv`/`vldiv`/`lrrem`… | a 32-bit `/ % *` — first letter `l`=signed, `v`=unsigned; MWC has no 32-bit divide instruction | 4b |
+| `muls` / `mulu` | signed / unsigned 16-bit `*`; **after `movea`/`adda`** it is pointer scaling by a non-power-of-two element size | 4c |
+| `lsl` where a `*` was expected | multiply by a power of two (strength-reduced) | 4c |
+| `ext.l` | signed 16→32 widen in a data register (`move.w`+`ext.l` = from memory) | 4d |
+| `movea.w` with no `ext.l` | a *signed* 16-bit value into an address register — the hardware sign-extends | 4d |
+| `swap`/`clr.w`/`swap` or `clr.l`+`move.w` | **unsigned** 16→32 widen | 4d |
+| `and.l #$FFFF` | an unsigned 16-bit **dividend** — a `divu` follows | 4d |
+| `ext.w` / `and.w #255` | `char` / `unsigned char` promotion (or narrowing back) | 4d |
+| `tst` | a comparison against **literal zero**, or `if (x)`/`while (p)`; `cmpi #0` never occurs | 4e |
+| `cmp`/`cmpi`/`cmpa` | a comparison against a **non-zero** value or another variable | 4e |
+| an arithmetic op then a `Bcc` with no `cmp`/`tst` | the source tested the operator's result: `if (a - b)` | 4e |
+| `pea d16(a6)` | `&local` / `&param` as a call argument (or a `double` by address) | 4f |
+| `move.l #sym,-(a7)` | the address of a **static**/array/string pushed — never `pea` | 4f |
+| `lea N(a7),a7` | an argument-area pop of **more than 8 bytes** (not an address) | 4f |
+| `jmp (An)` | a `switch` dispatch (preceded by `movea.l (a0),a0`) | 4g |
+| `jmp abs.l` in compiled code | a branch too far to reach — not seen in any of the eleven binaries | 4g |
+| `bra.w` | cc2's `relax()` chose it by reach; the assembler never widens | 4g |
+| `movem.l …,(a7)` after `link` | the callee-saved registers; **one** `movem` even for a single register — never `move.l` | 4h |
+| registers named from the top (`d7`,`a5`) vs bottom (`d3`,`a3`) | `register` declarations vs cc1 temporaries that outlived a call | 4h |
+| `jsr abs.l` | a direct call; the name is in the relocation | 4i |
+| `bsr` | **not MWC output** — hand-written asm or another compiler | 4i |
+| `addq`/`subq #n` | immediate 1..8; `addi`/`subi` ⇒ > 8. A *negative* `addi` never occurs | 4j |
+| `clr.X` | a zero stored — MWC never writes `moveq #0` | 4k |
+| `moveq #n` | a **non-zero** small constant into a data register | 4k |
+| `bgt`/`bge`/`ble`/`blt` | a **signed** comparison | 4l |
+| `bhi`/`bhs`/`bls`/`blo` (a.k.a. `bcc`/`bcs`) | an **unsigned** comparison — an `unsigned`/pointer/`unsigned char` operand | 4l |
+| any `Bcc` | the **inverse** of the source condition (cc0 jumps around the inline arm on false) — negate it to read the source | 4l |
+| `movea`/`adda`/`cmpa`/`suba` | the destination is an **address register** — pointer work | 4m |
+| `andi`/`ori` on a just-loaded value | almost always **bit-field** access, not a source `&`/`|` | 4m |
+
+Two rules that cut across the table: **signedness is set in cc0** (an
+`unsigned char` is `uint`, `char` is `int` — `CC0/integer-promotion.md`), so it
+is fixed before any of these instructions is chosen; and **`addi`/`adda`/
+`movea`/`cmpi`/`addq` are cc2 rewrites of a base opcode**, so they report the
+operand *form*, never a source-level decision.
+
 ## 4. The levers
 
 Source-shape changes that steer the compiler.
