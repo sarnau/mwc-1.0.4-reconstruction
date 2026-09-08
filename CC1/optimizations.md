@@ -464,8 +464,10 @@ itself a comparison, `!`, `&&` or `||` — `(a < b) == 0` — the switch at
 for `!=`/`>`/`+>`, so a boolean compared with zero never costs an
 instruction.
 
-**Consequence, measured:** `cmpi #0` does not occur in ME's 264 `cmpi`s. A
-compare against literal zero is always a `tst`, or nothing.
+**Consequence, measured across all eleven binaries:** of **2,149** `cmp`/`cmpi`
+instructions in compiled code, **exactly 0 are against `#0`** (ME 193, CC0 420,
+CC1 380, … all zero). A compare against literal zero is *always* a `tst`, or
+nothing — there is no `cmp #0` / `cmpi #0` in any MWC-compiled function.
 
 ### 2. The `tst` itself comes from the operand's rule
 

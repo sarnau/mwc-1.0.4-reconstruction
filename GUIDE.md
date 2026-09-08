@@ -763,7 +763,7 @@ account is `CC1/optimizations.md` §4a–§4m; this is the lookup.
 | `swap`/`clr.w`/`swap` or `clr.l`+`move.w` | **unsigned** 16→32 widen | 4d |
 | `and.l #$FFFF` | an unsigned 16-bit **dividend** — a `divu` follows | 4d |
 | `ext.w` / `and.w #255` | `char` / `unsigned char` promotion (or narrowing back) | 4d |
-| `tst` | a comparison against **literal zero**, or `if (x)`/`while (p)`; `cmpi #0` never occurs | 4e |
+| `tst` | a comparison against **literal zero**, or `if (x)`/`while (p)`; **`cmp #0`/`cmpi #0` never occurs** — 0 of 2,149 `cmp`/`cmpi` across the eleven binaries | 4e |
 | `cmp`/`cmpi`/`cmpa` | a comparison against a **non-zero** value or another variable | 4e |
 | an arithmetic op then a `Bcc` with no `cmp`/`tst` | the source tested the operator's result: `if (a - b)` | 4e |
 | `pea d16(a6)` | `&local` / `&param` as a call argument (or a `double` by address) | 4f |
