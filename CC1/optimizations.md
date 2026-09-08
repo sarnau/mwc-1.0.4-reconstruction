@@ -1155,9 +1155,13 @@ mechanical steps, and *which* one is set by its neighbours: `clr.w` beside it
 §4e is the *branch* context (`if (x)`, `while (p)` — goal 9). This is the
 other half: a comparison, `!`, `&&` or `||` used as a **value** — `y = a < b`,
 `return x != 0`, `f(!p)`, `n = (c && d)`. The 68000 has `Scc` (set a byte to
-0/−1 on a condition), but **MWC's opcode space has no `Scc` at all** (no
-`sne`/`seq`/`scc` in the table or any rule). So a boolean cannot be
-materialised branchlessly — it goes through a `?:`.
+0/−1 on a condition), the natural branchless way to materialise a boolean —
+but **MWC never uses it.** Verified three ways: cc3's full 137-entry `itab`
+has no `Scc` mnemonic (its only `s`-instructions are the `sub` family and
+`swap`), cc2's `optab` has no `Scc` word, no cc1 rule emits one, and **there
+are zero `Scc` instructions in any of the eleven binaries — not even the
+hand-written libc**. So a boolean cannot be materialised branchlessly on this
+toolchain; it goes through a `?:`.
 
 ### `notnode` turns the boolean into `cond ? 1 : 0`
 
@@ -1204,8 +1208,9 @@ used a comparison/`!`/`&&`/`||` **as a value**, not as an `if` condition.
 * The condition preceding it obeys §4e/§4l exactly: `tst` for a zero test,
   the `Bcc` inverted (cc0 branches on the false sense), signed vs unsigned
   from the operand.
-* There is **no branchless boolean** in MWC output — no `Scc`, no
-  `sne`/`seq`. A 0/1 value always costs a branch and two loads.
+* There is **no branchless boolean** anywhere in MWC output — `Scc` is
+  absent from the tables, from every rule, and from all eleven binaries incl
+  libc. A 0/1 value always costs a branch and two loads.
 * `&&`/`||` as a value get the same treatment; as an `if` condition they are
   short-circuit branches (§4e, `emit()`'s `O_ANDAND`/`O_OROR` arm).
 
