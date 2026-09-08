@@ -437,6 +437,107 @@ reading.
 * `ext.w` ⇒ `char`; `and.w #255` ⇒ `unsigned char` — for both widening *and*
   narrowing.
 
+## 4e. `cmp` or `tst` — decided in `emit()`, emitted by the operand
+
+`tst` is not chosen by the comparison; it is what is left when `emit()` has
+**removed** the comparison. Three layers, read in order.
+
+### 1. `emit()` drops any comparison against literal zero (0x002164)
+
+In branch context (`goal == 9`), for `p` a comparison whose right operand is
+`isconstval(…, 0)` and whose left is not a `?:`:
+
+    if (cmp == O_ULE) cmp = O_EQ;      /*  x +<= 0   is   x == 0  */
+    if (cmp == O_UGT) cmp = O_NE;      /*  x +>  0   is   x != 0  */
+    p = p->n_left;                     /* the comparison node is GONE */
+    ...
+    goal = cmp - 0x1B;                 /* 13..22 = "branch on cmp"  */
+    macro(p, goal, lab);               /* emit the OPERAND under it */
+
+So `x == 0`, `x != 0`, `x > 0`, `x >= 0`, `x < 0`, `x <= 0` and `if (x)` /
+`if (!x)` all reach the emitter as **the operand `x` with a branch goal**, and
+the comparison operator survives only as the condition code in the goal
+(`negcmp[]` at 0x00D25E inverts it when `sense` is false). If the operand is
+itself a comparison, `!`, `&&` or `||` — `(a < b) == 0` — the switch at
+0x00220C re-enters with the sense flipped for `==`/`<=`/`+<=` and unchanged
+for `!=`/`>`/`+>`, so a boolean compared with zero never costs an
+instruction.
+
+**Consequence, measured:** `cmpi #0` does not occur in ME's 264 `cmpi`s. A
+compare against literal zero is always a `tst`, or nothing.
+
+### 2. The `tst` itself comes from the operand's rule
+
+`if (x)` arrives from cc0 as a **0x49 wrapper** around `x`. Index entries 53
+(0x49), 54 (0x4A), 45 (`Cast`) and 46 (`Conversion`) all point at **one
+73-rule block** at 0xC654 — so the truth wrapper is matched against the
+conversion rules, and the ones with a branch-condition goal are:
+
+| rule | operand | code |
+|---|---|---|
+| 43, 44, 45 | 8/16/32-bit, in **memory** | `tst.b/.w/.l mem` (`SZLEFT`), then Bcc |
+| 41 | pointer, in memory | `tst.l mem`, then Bcc |
+| 49, 50 | 16/32-bit, **in a register** | `tst.w/.l dN`, then Bcc |
+| 31, 38, 39 | narrowed value, in a register | widen (`ext`/`and`) then `tst` under `IFBRANCH` |
+| **47** | any, condition **`+>=`** | **`bra`** — unsigned ≥ 0 is always true |
+| **48** | any, condition **`+<`** | **nothing** — unsigned < 0 never branches |
+
+Rules 40–51 carry only the **six signed** condition bits in their goal
+class; the four unsigned ones are all disposed of before this point (two
+remapped in `emit()`, two by rules 47/48). Note `tst` **directly on a memory
+operand** (43–45): MWC does not load a variable to test it.
+
+**When there is no `tst` at all:** an operator in branch context supplies its
+own flags. Every arithmetic/logical rule ends `IFBRANCH CMPOP0 LABARG ENDIF`
+— macro op `D8` skips that tail unless `goal >= 13` — so `if (a - b)`,
+`if (a & b)`, `if (x++)` are `sub`/`and`/`addq` followed immediately by the
+Bcc. `tst` appears only when the operand is a leaf or a conversion.
+
+### 3. `cmp` is one rule block for all ten operators; `cmpi`/`cmpa` are cc2's
+
+Index entries 20–29 (`==` `!=` `>` `>=` `<=` `<` `+>` `+>=` `+<=` `+<`) point
+at **one 28-rule block** at 0xCA52. None of those rules emits `tst`, and every
+one emits opcode **24, plain `cmp`** — the rule chooses only the *operand
+form* (which side is in a register, `MOD2` to take the low word of a memory
+long, a zero-extend of a 16-bit side against a pointer, `ext.l` of a signed
+side against a pointer) and `CMPOP0` supplies the Bcc from
+`opcodetab[goal + 7]`. Signed vs unsigned is in the **branch**, never in the
+`cmp`.
+
+`cmpi` (27) and `cmpa` (30) are **not** emitted by cc1. They are the
+`+3` immediate form and `+6` address-register form of cc2's addressing-mode
+rewrite (`opcode-space.md`), applied when the source operand is a constant
+or the destination is `aN`. Sample counts, `emulation/*.s`: `cmpi` 22, `cmp`
+4, `cmpa.l` 2, `tst` 12.
+
+### The redundant `tst` — evidence that no peephole exists
+
+On a 68000, `move` sets N and Z, so `move.w x,d7` followed by `tst.w d7` is
+redundant. In ME, **33 `tst`s follow a `move.w`, and 22 of those test the
+move's own destination**:
+
+    00013A  move.w  $a(a6),d7
+    00013E  tst.w   d7
+
+Nothing removes it. That is the "instruction simplified" peephole whose
+counter cc2 reports and never increments (`CC2/peephole.md` §9–10), seen
+from the other side. **A `move` immediately followed by a `tst` of the same
+register is normal MWC output**, not a sign of an intervening statement.
+
+### Recognition rules
+
+* `tst` ⇒ the source compared something with **literal zero**, or tested it
+  directly (`if (x)`, `while (p)`). `tst` on a memory operand ⇒ the variable
+  was not otherwise needed in a register.
+* `cmp` / `cmpi` / `cmpa` ⇒ a comparison against a **non-zero** value or
+  another variable. `cmpi #0` never appears.
+* An arithmetic instruction followed *directly* by a Bcc ⇒ the source tested
+  the operator's result (`if (a - b)`), not a stored variable.
+* `bra` where a condition was expected ⇒ an unsigned `>= 0`; a missing branch
+  ⇒ an unsigned `< 0`.
+* The Bcc, not the `cmp`, carries signedness: `bhi`/`bcc`/`bls`/`bcs` ⇒
+  unsigned operands.
+
 ## 5. Canonicalisation — `simpl` arms
 
 - **Comma hoisting** (0x0009DA, 0x000A24): `(a,b) OP c` → `a, (b OP c)`,
