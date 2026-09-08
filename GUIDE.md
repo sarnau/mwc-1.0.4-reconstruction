@@ -772,6 +772,7 @@ account is `CC1/optimizations.md` §4a–§4m; this is the lookup.
 | `jmp (An)` | a `switch` dispatch (preceded by `movea.l (a0),a0`) | 4g |
 | `jmp abs.l` in compiled code | a branch too far to reach — not seen in any of the eleven binaries | 4g |
 | `bra.w` | cc2's `relax()` chose it by reach; the assembler never widens | 4g |
+| `link a6,#-N` / `unlk a6` / `rts` | a function boundary; **N is the local-frame size** (autos + 4× saved registers). Emitted unconditionally — every MWC function frames a6, even an empty one, so `link`/`unlk` around every function is itself a MWC signature; its absence means hand-written asm | 4h |
 | `movem.l …,(a7)` after `link` | the callee-saved registers; **one** `movem` even for a single register — never `move.l` | 4h |
 | registers named from the top (`d7`,`a5`) vs bottom (`d3`,`a3`) | `register` declarations vs cc1 temporaries that outlived a call | 4h |
 | `jsr abs.l` | a direct call; the name is in the relocation | 4i |
