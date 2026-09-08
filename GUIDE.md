@@ -763,6 +763,8 @@ account is `CC1/optimizations.md` §4a–§4m; this is the lookup.
 | `swap`/`clr.w`/`swap` or `clr.l`+`move.w` | **unsigned** 16→32 widen | 4d |
 | `and.l #$FFFF` | an unsigned 16-bit **dividend** — a `divu` follows | 4d |
 | `ext.w` / `and.w #255` | `char` / `unsigned char` promotion (or narrowing back) | 4d |
+| `lsr #off / and #mask` (or `lsl #x / asr #y`) | a **bit-field read** — unsigned = shift-down-and-mask, signed = shift-to-top-then-`asr` (`getfield`); the shift counts give offset and width | 4a/4d |
+| `and #~mask / or #val` on a loaded word | a **bit-field write** — clear the field's bits, or in the new value (`dofield`) | 4m |
 | `tst` | a comparison against **literal zero**, or `if (x)`/`while (p)`; **`cmp #0`/`cmpi #0` never occurs** — 0 of 2,149 `cmp`/`cmpi` across the eleven binaries | 4e |
 | `cmp`/`cmpi`/`cmpa` | a comparison against a **non-zero** value or another variable | 4e |
 | an arithmetic op then a `Bcc` with no `cmp`/`tst` | the source tested the operator's result: `if (a - b)` | 4e |
@@ -776,8 +778,11 @@ account is `CC1/optimizations.md` §4a–§4m; this is the lookup.
 | `movem.l …,(a7)` after `link` | the callee-saved registers; **one** `movem` even for a single register — never `move.l` | 4h |
 | registers named from the top (`d7`,`a5`) vs bottom (`d3`,`a3`) | `register` declarations vs cc1 temporaries that outlived a call | 4h |
 | `jsr abs.l` | a direct call; the name is in the relocation | 4i |
+| `jsr dladd`/`lldiv`/`ldcvt`/`idcvt`… | a **float/double op** — MWC has no FPU code, every float `+ - * / ==` and every float↔int conversion is a helper call; name = `<type><arg><op>` (`d`ouble/`l`ong/`i`nt) | `FLOAT-ABI.md` |
+| `trap #1` / `trap #13` | GEMDOS / BIOS — **crt0 or library**, never compiled C (like the rotates, a boundary marker) | — |
 | `bsr` | **not MWC output** — hand-written asm or another compiler | 4i |
 | `addq`/`subq #n` | immediate 1..8; `addi`/`subi` ⇒ > 8. A *negative* `addi` never occurs | 4j |
+| `neg` | integer/pointer **unary minus** (`-x`); a `-(double)` folds to a sign-bit flip, a float `-x` is a helper | 4j |
 | `clr.X` | a zero stored — MWC never writes `moveq #0` | 4k |
 | `moveq #n` | a **non-zero** small constant into a data register | 4k |
 | `moveq #1,dN / bra.b / clr dN` around a short branch | a **materialised boolean** (`y = a<b`, `return x!=0`, `!p` as a value) — MWC has no `Scc`, so a 0/1 value always branches; the arms are load-1/load-0, not an `if` | 4o |
@@ -787,6 +792,8 @@ account is `CC1/optimizations.md` §4a–§4m; this is the lookup.
 | `move.w #N,d0 / bra / move.b …/ addq #1 …/ dbf` | a **struct/array copy** of N bytes — byte-by-byte, never `movem` or a word loop | 4p |
 | `asl.w #2,d0 / movea / adda #tab / jmp (a0)` + `.long` table | a **dense `switch`** (jump table); keys consecutive from `lo` | 4q |
 | `cmp.w (a0)+,d0 / dbeq d1,… / jmp (a0)` + `.word/.long` table | a **sparse `switch`** (linear search); keys scattered, table ascending with a default sentinel | 4q |
+| `dbeq d1,…` in a `cmp (a0)+` loop | the **sparse-`switch`** search loop specifically | 4q |
+| `dbf d0,…` around a `move.b`/`addq` pair | the **struct/array copy** loop specifically | 4p |
 | `swap` | a register's halves exchanged — never a rotate: beside `clr.w` = unsigned 16→32 widen, after `divs`/`divu` = the remainder of `%` | 4n |
 | `rol`/`ror`/`roxl`/`roxr` | **hand-written libc** — MWC compiles no rotate (C has no rotate operator); a reliable library-boundary marker | 4n |
 | `movea`/`adda`/`cmpa`/`suba` | the destination is an **address register** — pointer work | 4m |
