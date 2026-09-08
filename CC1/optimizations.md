@@ -618,6 +618,86 @@ for a static. So the `l`/`r` letter in `ilcmp`/`drdiv` and the
 * `lea d16(pc),An` ⇒ hand-written library assembly; cc1 has no pc-relative
   form.
 
+## 4g. `bra` or `jmp` — cc1 never chooses; cc2's `relax()` and `doswitch` do
+
+Three separate sources, and only one of them ever turns a `bra` into a `jmp`.
+
+### 1. cc1: every transfer to a label is `bra`, and `jmp` has exactly one job
+
+`emitjump()` (0x004FE4) emits machine opcode **0x61, `bra` to a label**, for
+every unconditional transfer cc0 lowered — `goto`, `break`, `continue`, loop
+back-edges, the `if`/`else` skip, the `switch`'s jump to its dispatch. cc1
+**never** emits a `jmp` to a label.
+
+Opcode **0x62, `jmp <ea>`**, is emitted at exactly two sites, both in
+`doswitch()` (0x005467, 0x005498): the **`jmp (a0)`** that dispatches a
+`switch` through its table, in both the dense jump-table and the sparse
+`dbeq`-search forms. Measured in ME: all 7 `jmp (An)` in compiled code are
+preceded by `movea.l (a0),a0`, the table fetch. **`jmp (An)` in MWC output
+is a `switch`, always.**
+
+### 2. cc2: `relax()` widens, and a `bra` that cannot reach becomes a `jmp`
+
+Branch width lives in `n_nops` on an `NT_JUMP`: **0** = 8-bit (`bra.s`),
+**1** = 16-bit (`bra.w`), **2** = long. `relax()` (0x001CAE) is a fixpoint
+that only ever widens:
+
+    d = target - (n_addr + 2)                   /* Bcc is PC+2 relative */
+    same segment:   |d| > 127   -> width 1      (+2 bytes)
+                    |d| > 32767 -> width 2      (bra: +4, conditional: +6)
+    cross-segment:  width 2, immediately
+    then sdibump() every later node in that segment by the growth,
+    and repeat until nothing changes.
+
+Width 2 is emitted by `encode()` (0x00206E) as
+
+    bra      ->  jmp abs.l                       (6 bytes)
+    b<cc>    ->  b<!cc>.s *+8 ; jmp abs.l        (8 bytes)
+
+with the condition reversed **arithmetically** — `w ^= 0x0100` on the
+instruction word, since 68000 condition pairs differ in bit 8 — because
+`revcc()`'s only caller is the jump-over-jump fold in `jumps()`.
+
+So **`bra.s` vs `bra.w` is decided here, not by the assembler** (`as` does no
+relaxation at all — `AS/optimizations.md`), and a `bra.w` means the 8-bit
+form did not reach at the final layout.
+
+**Two things worth knowing about the long form:**
+
+* **No compiled function in the eleven binaries ever needed it.** Every
+  `jmp abs.l` present — 6 per binary, 4 in ME — is a hand-written libc thunk
+  (`lea.l x(pc),a0 / jmp y.l`), in the bundled libc, not compiled code. The
+  width-2 arm is reachable (a function over 32 KB, or any cross-segment
+  branch) but has no instance in MWC's own output.
+* **The dump mode gets it backwards.** `putrecord()` (the cc3 `-S` path)
+  emits the far conditional as `b<cc>.s Lnext / jmp target / Lnext:` with
+  `op + 0x23` — the *same* condition, not the reversal — so it branches
+  around the `jmp` when the condition is TRUE. `CC2/cc2.c` FINDING L1. The
+  object is right; **a relaxed conditional in a cc3 dump shows the wrong
+  sense.**
+
+### 3. as: no relaxation, no rescue
+
+`as` assembles `bra`/`bcc` as 16-bit always and `.s` as 8-bit always, and
+diagnoses out-of-range rather than growing. So on the `-S` → `as` path a
+branch that needs 32 bits is an assembly error, and a `bra.w` in `.s`
+output is whatever cc3 printed for cc2's width, unchanged.
+
+### Recognition rules
+
+* `jmp (An)` ⇒ a `switch` dispatch; the preceding `movea.l (a0),a0` is the
+  table fetch, and the `bra` after the `jmp` is the stranded arm-4b jump
+  (`GUIDE.md` §4).
+* `jmp abs.l` in compiled code ⇒ a branch that could not reach — far or
+  cross-segment. Not seen in any of the eleven binaries.
+* `b<cc>.s *+8` immediately followed by `jmp abs.l` ⇒ one relaxed conditional
+  with the sense **inverted** by cc2; read the `jmp`'s target as the branch's
+  real target and the `bcc` as its negation.
+* `bra.b`/`bra.w` ⇒ cc2's `relax()`, by reach alone. `bra.w` where `.s`
+  would have reached does not occur from the object path.
+* ME, for scale: `bra.b` 417, `bra.w` 81, `bcc.b` 981, `bcc.w` 59, width-2
+  in compiled code 0.
+
 ## 5. Canonicalisation — `simpl` arms
 
 - **Comma hoisting** (0x0009DA, 0x000A24): `(a,b) OP c` → `a, (b OP c)`,

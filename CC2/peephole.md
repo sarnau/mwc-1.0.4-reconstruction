@@ -265,11 +265,15 @@ the read alone.
 
 ## Not counted, but part of the same phase
 
-`layout()` (0x001B14) chooses branch *sizes* after the fixpoint settles —
-`bra.s` where the displacement fits in a byte, `bra.w` otherwise. It reports
-nothing, so branch-size churn is invisible in the counters. It is what makes
-the stranded jump after a switch dispatch 2 bytes in a small function and 4
-in a large one.
+`layout()` (0x001B14) chooses branch *sizes* after the fixpoint settles,
+through `relax()` (0x001CAE): `bra.s` where the displacement fits in a byte,
+`bra.w` where it fits a word, and a **`jmp abs.l`** (conditional:
+`b<!cc>.s *+8 / jmp abs.l`) beyond that or across segments — widths only
+ever increase. It reports nothing, so branch-size churn is invisible in the
+counters. It is what makes the stranded jump after a switch dispatch 2 bytes
+in a small function and 4 in a large one. The full account, including the
+dump mode's reversed-sense bug on the far conditional, is
+`CC1/optimizations.md` §4g.
 
 ---
 
