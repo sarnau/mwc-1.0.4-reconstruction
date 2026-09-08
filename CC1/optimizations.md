@@ -771,6 +771,73 @@ means one scalar and one pointer register variable.
 * `tst.w $80(a7)` right after `link` ⇒ the compilation used the stack-probe
   variant bit; not a source construct.
 
+## 4i. `jsr` or `bsr` — there is no `bsr`
+
+**MWC never emits `bsr`.** Measured across all eleven binaries: **0 `bsr`
+against 6,517 `jsr`**, and 0 in cc3's `-S` output. `bsr` is index 99 in the
+shared opcode table — it is there because the table is one numbering shared
+with cc3 and `as` — but nothing in cc1 or cc2 produces it, and `relax()`
+widens only `NT_JUMP` nodes (branches), never calls.
+
+### What cc1 emits — `outcall()`, 0x007002, two conventions
+
+**Native** (every ordinary C call): arguments pushed **right to left**, then
+`putcallop()` — tag 12, opcode **0x64 `jsr`** with the callee as its single
+operand — then the **caller** pops the argument area with `adjstack()`
+(`addq`/`subq` up to 8 bytes, `lea N(a7),a7` beyond).
+
+**Alien** (only under the `-VALIEN` variant bit, and only for a symbol in
+segment 8): room for the result is reserved on the stack *first*, arguments
+go **left to right**, the call is opcode **0x74**, the **callee** pops, and
+the result is fetched with `move.w/.l (a7)+,d0` (`emit_ww(0x21/0x23, 0x1F)`).
+A Pascal/GEM convention, with the symbol renamed by `alienname()` (it drops
+the last character). Not seen in any of the eleven binaries; mentioned so a
+`move (a7)+,d0` after a call is recognisable if it ever is.
+
+### What cc2 encodes — `jsr <ea>`, and the `<ea>` is the whole story
+
+`encode()` class 14 (0x002724) covers `jmp`, `jsr` and `pea` together: it
+checks the operand is a control-addressing mode (`eatab[ea] & 0x40`) and
+emits it. So the form of the call is just the form `genadr()` gave the
+callee:
+
+| callee | operand | code |
+|---|---|---|
+| a named function | symbol | **`jsr abs.l`** (0x4EB9) + a relocation record |
+| a function pointer | register | **`jsr (An)`** (0x4E90), preceded by the `movea.l` that loaded it |
+
+Census: `jsr d16(An)` **0** and `jsr d16(pc)` **0** in all eleven — cc1 never
+builds a displaced or pc-relative callee, because `fixleaf()` (0x002AD8)
+forces anything not directly callable (`n_mode & 0x0C004000` clear) into a
+register first.
+
+ME's 51 compiled `jsr (An)` are all `movea.l <static>,a0 / jsr (a0)` — calls
+through the `term` vector of function pointers — which is the shape to expect
+for any `(*fp)()`.
+
+### Why it matters for reading and for matching
+
+* **Every call is absolute**, so every call carries a 7-byte external
+  relocation in the object and is resolved by `ld` — which is exactly the
+  "2 bytes of slack per resolved external" in `LD/optimizations.md`. A
+  function with *n* calls contributes 2*n* bytes to that tail.
+* **Every call is 6 bytes** (`4EB9` + long), never 4 (`bsr.w`) or 2 (`bsr.s`).
+  Branch-distance reasoning that works for `bra` does not apply to calls.
+* A `bsr` in a binary that is otherwise MWC output ⇒ hand-written assembly
+  (`as` accepts it) or a different compiler. None of MWC's own libc thunks use
+  it either — they are `jmp abs.l`.
+
+### Recognition rules
+
+* `jsr abs.l` ⇒ a direct call to a named function; the name is in the
+  relocation, not the code.
+* `movea.l …,aN / jsr (aN)` ⇒ a call through a function pointer.
+* `jsr` followed by `addq #n,a7` (n ≤ 8) or `lea n(a7),a7` ⇒ the argument
+  pop; n is the pushed byte count. `jsr` followed by neither ⇒ a call with no
+  arguments.
+* `jsr` followed by `move (a7)+,d0` ⇒ the alien convention (`-VALIEN`).
+* `bsr` ⇒ not cc1/cc2 output.
+
 ## 5. Canonicalisation — `simpl` arms
 
 - **Comma hoisting** (0x0009DA, 0x000A24): `(a,b) OP c` → `a, (b OP c)`,
