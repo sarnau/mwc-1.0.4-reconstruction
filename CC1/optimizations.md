@@ -930,6 +930,59 @@ corrected.
 * `moveq` ⇒ cc1 chose it (a constant in −128..127 into a data register);
   `move #imm` to a data register with a small constant does not occur.
 
+## 4k. `clr` or `moveq #0` — MWC never writes `moveq #0`
+
+Measured across ME's compiled code: **276 `clr`, 0 `moveq #0`** (and 0 in the
+samples). Every `moveq` in the output loads a *non-zero* constant. Zeroing is
+always `clr`, and the reason is first-fit rule order.
+
+### The two rules, and why `clr` always wins for zero
+
+In the shared wrapper block (truth `0x49`, value `0x4A`, `Cast`, `Conversion`
+— one 73-rule block), the register-load rules for a constant are, in order:
+
+    r7   lmode 18 (0x40 const-0 | 0x10 hard)   SZSELF clr NREG1      -> clr.X dN
+    r8   lmode 18                              SZSELF clr NREG1
+    r9   lmode 21 (0x400 -128..127 | 0x10)     moveq LEFT NREG1      -> moveq #n
+    r10  lmode 22 (0x10000000 byte>=0 | 0x10)  moveq LEFT NREG1
+
+The constant **0** satisfies *both* the `clr` requirement (mode bit 0x40,
+"constant 0", set by `prepass`) and the `moveq` requirement (0 is in −128..127
+and ≥ 0). Because r7/r8 precede r9/r10 and `matchtree()` is **first-fit**
+(`CC1/pattern-table.md`), a zero constant matches the `clr` rule first and
+never reaches `moveq`. `SZSELF` gives the width, so it is `clr.b/.w/.l` by the
+node's type. That is the whole mechanism — no special case for zero anywhere;
+it falls out of rule ordering plus the fact that `clr` needs a *tighter*
+constant class than `moveq` and is listed first.
+
+### To memory, `clr` is the only option
+
+`clr` addresses memory directly; `moveq` cannot. So `x = 0` for a memory `x`
+is **`clr.X x`** (155 of ME's 276 `clr`s are to memory or the stack), a
+push of a zero `int` argument is **`clr.w −(a7)`**, and only the
+register-destination case ever had a choice to make — which, per above, also
+goes to `clr`. The `=` assignment rules confirm it: their `moveq` arms
+(r48–r55) all take `RIGHT` (a non-zero source constant) into a register, never
+a zero.
+
+### Note the flags are equivalent, so this costs nothing
+
+Both `clr` and `moveq #0` set Z=1, N=0, V=0, C=0, so choosing `clr` loses no
+condition-code behaviour. (The 68000's `clr` does a dummy *read* of its
+destination first — a hardware quirk that matters only for read-sensitive
+memory-mapped I/O, never for RAM or a register.)
+
+### Recognition rules
+
+* `clr.X dN` ⇒ a zero written to a register — MWC's form, **not** `moveq #0`.
+* `clr.X <mem>` ⇒ `x = 0` to memory; `clr.w −(a7)` ⇒ a zero `int` argument
+  pushed.
+* `moveq #n` ⇒ a **non-zero** constant in −128..127 loaded into a data
+  register; a small non-zero initializer or `x = n`.
+* `moveq #0` ⇒ **not cc1 output** — hand-written assembly or another compiler.
+* `move.w #0,…` / `move.l #0,…` ⇒ also not cc1: a zero never takes the general
+  immediate move either, the `clr` rule outranks it too.
+
 ## 5. Canonicalisation — `simpl` arms
 
 - **Comma hoisting** (0x0009DA, 0x000A24): `(a,b) OP c` → `a, (b OP c)`,
