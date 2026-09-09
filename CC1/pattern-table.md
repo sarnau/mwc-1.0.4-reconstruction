@@ -222,6 +222,17 @@ already-reconstructed wrapper of section 9, not a private helper.
 
 The three mask tables were sized by scanning all 499 rules for the maximum
 value of each index byte, then confirming by tiling: `goalclass[36]` at
-0x00CE34 and `typeclass[36]` at 0x00CE7C are exact; `modeclass[]` at 0x00CEC4
-has **28** entries in use (0x00CEC4–0x00CF34) and the three longs between there
-and `rtname[]` are **not** attributable either way.
+0x00CE34 and `typeclass[36]` at 0x00CE7C are exact; `modeclass[28]` at
+0x00CEC4 ends exactly at 0x00CF34.
+
+> **Closed (2026-09-09): the 14 bytes between `modeclass` and `rtname` are the
+> macro interpreter's inline constant pools**, not "three unattributable
+> longs" — that guess mis-counted 3 words + 2 longs as longs. They are
+> `icons[3]` at 0x00CF34 = `{8, 1, 255}` and `lcons[2]` at 0x00CF3A =
+> `{0xFFFF, 0x80000000}`, filling 0x00CF34..0x00CF42 exactly (rtname[0] at
+> 0x00CF42). Macro op **0xE1 (`ICON n`)** loads `icons[n-1]` into the fake
+> operand node (`cc1.c` 0x00CF34 read at the interpreter), and **0xEE
+> (`LCON n`)** loads `lcons[n-1]`. These are the small constants the idiom
+> series leans on throughout — `icons` supplies the `#1`/`#8`/`#255` of the
+> `addq`/shift/`and.w #255` idioms, and `lcons[0]`=0xFFFF is the `and.l #$FFFF`
+> that zero-extends an unsigned dividend (`CC1/optimizations.md` §4d). **[V]**
