@@ -1697,12 +1697,25 @@ Removed from the previous list:
 * ~~**optab classes 0x14, 0x16, 0x18**~~ — all five pseudo-op classes
   are read, ENC-2.
 
-Still open in 0x001200–0x003000:
+**Resolved — decoded meaning, confirmed never read (vestigial table
+structure):**
 
 * **`optab` flag bits 0x02 / 0x08 / 0x10.** The encoder reads only the
-  operand count (high byte) and TF_LABEL (0x01). Confirmed again here;
-  fifteen years of guesses at these bits should stop.
-* **eatab bits 0x04 and 0x08.** Correct in the table, read nowhere.
+  operand count (high byte) and `TF_LABEL` (0x01). The three unread bits are
+  a size/kind classification: 0x02 = the five data directives, 0x08 = the
+  `.b` (byte) form (24/24), 0x10 = the `.l` (long) two-operand form (23 of 24,
+  `movea.l` the lone exception — § 1). Decisive read-site check: the only
+  optab-flags read is 0x00052A (bit 0x01); the `andi.w #$10` sites in TEXT
+  read `vflags2` and `eatab`, never optab.
+* **eatab bits 0x04 and 0x08.** 0x04 = `(An)+` postincrement (the eight
+  modes 0x18–0x1F), 0x08 = `-(An)` predecrement (0x20–0x27) — § 2 / ENC-4.
+  Confirmed never tested: every eatab read in TEXT uses only 0x01, 0x02,
+  0x10, 0x20, 0x40 or 0x80 (the six category bits); 0x04/0x08 are read
+  nowhere. Inherited from the standard 68000 EA classification (the same one
+  `as` uses to assemble those modes), unused by cc2.
+
+Still genuinely open in 0x001200–0x003000:
+
 * **Node types 3, 4, 5, 7, 10, 14–19, 21, 22.** Their dispatch slots
   exist and return. Only 7 and 8 are known to occur.
 * **Areas 6–10** — unchanged.
