@@ -413,17 +413,28 @@ context (rule 31, `tst.w`).
 
 ### One rule that does not match the others — flagged, not asserted
 
-Rule 21: destination **U32 specifically**, source S16, from memory, into a
-data register → `clr.l dN` then `move.w mem,dN` — a **zero**-extend of a
-signed short being converted to `unsigned long`. It sits before rule 22
-(all 32-bit destinations, `move.w` + `ext.l`), so first-fit gives it the
-case. Every other S16 → 32 path sign-extends — including rule 27, which
-covers U32 when the operand is *already in a register* (`ext.l`), and rules
-20/25 into an address register (`movea.w`). So by the table,
-`(unsigned long) s` yields `0x0000FFFF` for `s == -1` if `s` was loaded from
-memory for the conversion, and `0xFFFFFFFF` if it happened to be in a
-register. *Read from the rule table only; not tested on hardware.* It is a
-one-line test on the emulator, and worth running before relying on either
+**`(unsigned long)short` extends by where the short SITS, not by its
+signedness — a genuine defect, decided from the rule table.** Rule 21 is the
+**only** rule that zero-extends a short to `unsigned long`, and it requires
+the operand **in memory**: destination U32-specifically, source S16, lmode 20
+→ `clr.l dN` then `move.w mem,dN`. It sits before rule 22 (all-32-bit,
+`move.w`+`ext.l`), so first-fit gives a memory short the correct zero-extend.
+But **no register-operand rule zero-extends**: scanning the lmode-7
+(register) rules for an S16 source, rule 25 (goal 1, into an `An`) bare-moves
+and **rule 27 (goal 14) `ext.l` sign-extends**, and there is nothing before
+27 that clears the high half. So:
+
+    (unsigned long)s , s in memory     -> clr.l / move.w  -> 0x0000FFFF  (correct)
+    (unsigned long)(short expr) , in a register -> ext.l  -> 0xFFFFFFFF  (sign-extended, WRONG)
+
+Both are reachable by ordinary source: a `short` *variable* is loaded from
+memory (rule 21, correct); a `short`-valued *expression* like
+`(unsigned long)(x + 1)` leaves its result in a register (rule 27,
+sign-extended). This is **decided from the rule table** — not emulator-bound.
+The only thing a hardware run adds is a concrete instance; *which* of the two
+a given source line hits is register allocation, not a further unknown about
+the compiler. A signed `char`/`short` cast to `unsigned long` therefore
+cannot be relied on to zero-extend unless the value is in memory. It is a
 reading.
 
 ### Recognition rules
