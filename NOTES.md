@@ -406,9 +406,20 @@ means reading cc1's writer or cc2's opcode handlers.
     with `.strn`; caught by reading AS's `symout()`, not by matching
     directive names. See the corrected index-6 block above.
 
-  What remains genuinely open is emulator-bound (the `(unsigned long)short`
-  register-vs-memory divergence and the U32-constant fold-sign, both one-run
-  tests) or occurrence-unknown (cc2 node types 3–22, areas 6–10).
+- **Constant folding is type-blind — decided from code (2026-09-09).** The
+  "U32-constant fold-sign" item was mis-filed as emulator-bound; it is not.
+  Both folders (cc0 `fold()` 0x0041A2, cc1 `foldconst()` 0x00165E) compute in
+  signed 32-bit `long` with the signed libc helpers, ASR right shift, and
+  signed comparisons, and neither consults the operands' signedness. So a
+  fully-constant unsigned subexpression folds *signed* for `/ % >> > >= <= <`
+  (the rest are bit-identical). Narrow scope — the fold needs both operands
+  constant, so any variable operand still gets correct unsigned run-time code.
+  `CC1/optimizations.md` §4r.
+
+  What remains genuinely open is now just **one** emulator-bound question — the
+  `(unsigned long)short` register-vs-memory divergence (§4d rule 21 vs 27, a
+  one-run test) — plus the occurrence-unknown items (cc2 node types 3–22,
+  areas 6–10).
 
 - **The instruction-idiom series is complete (2026-09-08).** `CC1/optimizations.md`
   §4a–§4q now documents, for every idiom in MWC output, which C construct
