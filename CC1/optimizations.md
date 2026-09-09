@@ -452,6 +452,25 @@ Rules 0/2 are the ordinary `int` multiply. Rules 1/3 are the hardware's
 16 × 16 → 32 used for a 32-bit result — and they have a producer only
 because of one bit.
 
+**Verified, byte for byte `[V]`.** `ruleindex[2]` (op 0x16 `*`) points at
+pat #356 with count **4**. Disassembled (F5 as *A − n*): rules 0 and 1 (left
+`S16`) both use `p_macro` `0xAF6D` → `OPC0` = **muls**; rules 2 and 3 (left
+`U16`) both use `0xAF6F` → `OPC1` = **mulu**. The pairs differ only in
+`p_type` — 2 (16-bit result) for rules 0/2, 1 (32-bit result) for rules 1/3 —
+and run the *same* program, because `muls`/`mulu` already produce 32 bits;
+nothing is widened. The `OPC0` byte at `0xAF59` and the `RIGHT`/`NREG1`/`JMP8`
+tail at `0xAF5A`/`0xA92E` are the very bytes the shift (`asr`) and divide
+(`divs`) programs share — `OPC0` emits `opcodetab[node_op − 0x14][0]` at run
+time, so one body serves `<<`, `*` and `/`. `opcodetab` rows 2 (`*`) and 12
+(`*=`) are both `67 68`.
+
+The pointer-scaling exception is confirmed straight out of `typeflags[14]`
+(`0x00D268`, §3.2): `S32`=`0x11`, `U32`=`0x15`, `Fld32`=`0x01`, `Ptb`=`0xC5`
+all carry bit `0x01`, but **`Ptr`=`0x80` does not** — so a `Ptr`-typed
+scaling multiply fails `xform()`'s `needcall` test and reaches rule 1/3
+instead of a helper call.
+
+
 **A genuine `long` multiply never uses `muls`.** `xform()` sets `needcall`
 for any `*`/`/`/`%` whose node type has `typeflags & 0x01`, and hands it to
 `modxfun()`. Measured on `T6.C`: `long * long` → `jsr llmul`, `unsigned long
