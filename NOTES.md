@@ -387,6 +387,21 @@ means reading cc1's writer or cc2's opcode handlers.
 
 ## Still outstanding
 
+> **The residue is fully closed (2026-09-09).** Every long-standing "open"
+> item from earlier passes has been chased to a decision this session, and
+> **all of them turned out decidable from the reconstructed code** — none
+> needed the emulator, and two were not merely open but recorded *wrongly*
+> (header index 6, and the "only 7 and 8 occur" node-type note), caught by
+> reading the writer and cc1's fixed output vocabulary rather than trusting
+> the prior note. The five items and their resolutions are logged below.
+>
+> **What is genuinely not knowable from this tree** is one thing only, and it
+> is not a compiler unknown: **header areas 6–10** — cc2 never writes them and
+> no shipped program exercises them, so their content is *characterised but
+> not observed*. That is a limit of the surviving inputs, not of the reading.
+> The one open collaboration, the Bard's Tale byte-match, is external and
+> tracked with its own entry above.
+
 - **cc2 table residue resolved (2026-09-09).** The three long-standing
   "known-set-in-the-table, purpose-unclear" items are now closed, all in
   `CC2/cc2-tables.md`:
