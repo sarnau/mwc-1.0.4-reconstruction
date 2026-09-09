@@ -426,11 +426,20 @@ means reading cc1's writer or cc2's opcode handlers.
   would only supply a concrete instance, not resolve a compiler unknown.
   `CC1/optimizations.md` §4d.
 
-  So **nothing in the residue is emulator-bound any longer.** What remains is
-  purely occurrence-unknown, needing no reasoning about compiler behaviour,
-  only about which cases a given program exercises: cc2 node types 3–22 (their
-  dispatch slots exist and return; only 7 and 8 are known to occur) and header
-  areas 6–10.
+  So **nothing in the residue is emulator-bound any longer.**
+
+- **cc2's dead node-type slots resolved (2026-09-09).** The fourteen
+  encode-dispatch slots for node types 3, 4, 5, 7, 8, 10, 14–19, 21, 22 are
+  **provably unreachable**, not occurrence-unknown. cc1's whole output tag
+  vocabulary is `{0,2,6,7,8,10,12,20,23,27}` (every `putbyte()`), and the node
+  types that reach the dispatch are the eight live arms (2, 6, 9, 11, 12, 13,
+  20, 23); tags 7/8/10/27 are control records `generate()`/`prologue()`
+  consume without a dispatched node (the old "only 7 and 8 occur" confused
+  record tags with node types). `CC2/cc2-tables.md`.
+
+  The **only** thing left genuinely open is **header areas 6–10** —
+  occurrence-unknown: cc2 never writes them and no shipped input exercises
+  them, so their content can be characterised but not observed.
 
 - **The instruction-idiom series is complete (2026-09-08).** `CC1/optimizations.md`
   §4a–§4q now documents, for every idiom in MWC output, which C construct

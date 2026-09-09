@@ -1728,8 +1728,28 @@ structure):**
   nowhere. Inherited from the standard 68000 EA classification (the same one
   `as` uses to assemble those modes), unused by cc2.
 
+**Resolved — the fourteen dead encode-dispatch slots are provably
+unreachable (2026-09-09).** The earlier "only 7 and 8 are known to occur"
+conflated record *tags* with *node types*. cc1's entire output tag
+vocabulary is **{0, 2, 6, 7, 8, 10, 12, 20, 23, 27}** (measured: every
+`putbyte()` in `cc1.c`), and cc2 consumes them as follows:
+
+* Node types that reach the 22-slot encode dispatch — **2, 6, 9, 11, 12, 13,
+  20, 23** (the eight live arms) — are the ones `readnode()` builds onto the
+  list from body records.
+* **Tags 7 (prolog), 8 (epilog), 10 (frame), 27 (debug) are control, not
+  nodes:** `generate()` case 7 runs the back end, the type-8 record is
+  `prologue()`'s body-end marker (consumed at 0x001A5A, never dispatched),
+  tag 10 folds into `framemask`, tag 27 is a debug record. And tags 2/6/20/23
+  at top level are processed *inline* by `generate()` (`setsegment`, `space`,
+  `align`), building no node.
+* **Node types 3, 4, 5, 7, 8, 10, 14–19, 21, 22 therefore never occur:**
+  3/4/5/7/10 are consumed without a node, 8 is a transient marker, and
+  14–19/21/22 are not in cc1's vocabulary at all. Bounded by that fixed
+  ten-tag vocabulary, no cc1 output can reach those slots. Decided from the
+  code, not occurrence-unknown.
+
 Still genuinely open in 0x001200–0x003000:
 
-* **Node types 3, 4, 5, 7, 10, 14–19, 21, 22.** Their dispatch slots
-  exist and return. Only 7 and 8 are known to occur.
-* **Areas 6–10** — unchanged.
+* **Areas 6–10** — unchanged (occurrence-unknown: the header slots exist and
+  cc2 never writes them, but no shipped input exercises them either).
