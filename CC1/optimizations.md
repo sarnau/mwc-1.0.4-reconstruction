@@ -383,6 +383,30 @@ chosen by the left class exactly as the word rules choose their column. **A
 `jsr` to any of these twelve is a long divide/remainder/multiply, and the
 first letter is its signedness.**
 
+**Verified, byte for byte `[V]`.** `ruleindex[56]` (`0x00CCE4`, indexed
+`(op−0x14)*6`) gives `/` (op 0x17) → 3 rules at pat #360, `%` (op 0x18) → 3 at
+#363, `/=` (0x21) and `%=` (0x22) → 9 each at #91/#100. Disassembling all of
+them (F5 backward jumps as *A − n*, confirmed against `CC1/text2.asm`, §4a):
+
+* `/` rule 0 (`S32|Ptr`, ltype class 31) emits `divs` with no widening; rule 1
+  (S16) prefixes `ext.l` (`0x70`); rule 2 (U16) prefixes `and.l #$FFFF`
+  (`0x2C` + `LCON1`=`lcons[0]`=`0x0000FFFF`) then `divu`. `%` adds a trailing
+  `swap` (`0x72`). All four funnel through the **same shared tail at
+  `0xAF5A`/`0xA92E` the shift programs use.**
+* `/=` rules 3/4 confirm the byte forms: S8 = `move.b / ext.w (0x6F) / ext.l /
+  divs`, U8 = `clr.l / move.b / divu`. The field rules (2, 5, 8) all take
+  column 1 (`CA`), i.e. `divu`, and the 32-bit field (rule 8) calls `vrdiv`
+  (`RTSYM n=4`). The long rules 6/7 are `move.l right / move.l left / jsr
+  lrdiv|vrdiv (RTSYM n=3|4) / add #8` — and `#8` is `icons[0]`, the two-long
+  argument pop. This is exactly the `r`-form/`add #8` shape the CORRECTED note
+  predicts.
+
+Two machine-opcode numbers fall out (added to `CC1/cc1-tables.md` §12.3):
+**`0x2C` = `and`** (word base of the `and.w`/`.b`/`.l` triple `0x2C`–`0x2E`)
+and **`0x6F` = `ext.w`** (fixed byte→word extend, the step before `0x70`
+`ext.l` in the S8 path).
+
+
 ### Consequences for reading MWC output
 
 * **`divu` by a power-of-two constant never appears.** `simpl` (0x000D94 arm)

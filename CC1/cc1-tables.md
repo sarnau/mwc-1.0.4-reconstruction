@@ -1713,6 +1713,7 @@ names most of the space:
 | `0x08` | `adda.l` | `doswitch` `0x005180` (`#table,a0`) |
 | `0x09` | add, word form, to an address register | `doswitch` `0x00529C` (`#4,a0`) |
 | `0x18` | `cmp` | `doswitch` `0x005072`, `0x0052B4` |
+| `0x2C` | `and` (word base of `and.w`/`.b`/`.l`, `0x2C`–`0x2E`) | divide-widen `/` rule 2, `0x00AF78` (`CC1/optimizations.md` §4b) |
 | `0x21`/`0x23` | `move.w` / `move.l` | `doswitch` `0x005258`; `pushargs` `0x0072DA`, `0x00732A`; `outcall` `0x00711C` |
 | `0x27`/`0x29` | `movea.w` / `movea.l` | `doswitch` `0x005162`, `0x005198`, `0x00524C` |
 | `0x3C` | shift left | §5.1; `doswitch` `0x005150` |
@@ -1723,6 +1724,7 @@ names most of the space:
 | `0x62` | `jmp <ea>` | `doswitch` `0x00513E`, `0x0052EE` |
 | `0x64` | `jsr <ea>` — the native call | `0x007222` |
 | `0x69` | `lea` | `adjstack` `0x007202` |
+| `0x6F` | `ext.w` (fixed byte→word) | `/=` rule 3 (S8), `0x00AAF5` (§4b) |
 | `0x70` | `ext` (fixed `.l`; ≥ 0x57, not size-adjusted) | shift-widen rule 12, `0x00B0F3` (§4a) |
 | `0x72` | `swap` (fixed) | shift-widen rule 14, `0x00B100`/`0x00B104` (§4a) |
 | `0x73` | `.byte` | `doabsinit` `0x005AEE`; `doinit` `0x005BB8` |
