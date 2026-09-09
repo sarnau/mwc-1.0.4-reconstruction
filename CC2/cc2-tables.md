@@ -442,10 +442,12 @@ entry point — fits, and 0x0107 is the familiar UNIX `OMAGIC`.
 > **SUPERSEDED by §31 (fourth pass).** LD.PRG carries a nine-entry
 > `char *[]` at DATA 0x005F84, one name per size long: SHRI PRVI BSSI
 > SHRD PRVD BSSD DEBUG SYM REL. AS.PRG's eight directives at DATA
-> 0x0065D3 are `.shri .prvi .bssi .shrd .prvd .bssd .strn .symt`. The
-> two agree everywhere except the *name* of index 6 (DEBUG vs `.strn`);
-> the "AS reads 6 as `.symt`" above was that list read with `.shri`
-> dropped. Both put the symbol table at 7, and so does cc2.
+> 0x0065D3 are `.shri .prvi .bssi .shrd .prvd .bssd .strn .symt`, but
+> AS assigns them **segment numbers**, not header positions — and
+> `.strn` shares segment 4 with `.prvd` while `.symt` is segment 6. So
+> **index 6 is `.symt` (= LD's DEBUG), and `.strn` is index 4** (see "index 6
+> is settled" below for the `symout()` proof — do NOT pair `.strn` with 6).
+> Both put the symbol table at 7, and so does cc2.
 >
 > Also from LD: the word at +0x04 (0x000A) is the **machine number**, 10 =
 > 68000, one of a 12-machine table of which five are implemented; and the
@@ -1206,30 +1208,42 @@ DATA 0x005F84.** **[V]**
   starts at 0x005FAC, and `(0x5FAC − 0x5F84) / 4 = 10` slots, of which
   the tenth is the NUL long. Nine names, nine size longs.
 
-| Index | LD name | AS directive | Written by cc2 with |
+| Index | LD name | AS segment (a_seg) | Written by cc2 with |
 |---|---|---|---|
-| 0 | `SHRI` | `.shri` | area 0 + area 1 |
-| 1 | `PRVI` | `.prvi` | *never* |
-| 2 | `BSSI` | `.bssi` | *never* |
-| 3 | `SHRD` | `.shrd` | area 2 (+ area 3 if `vflags1 & 0x01`) |
-| 4 | `PRVD` | `.prvd` | area 4 (+ area 3 if not) |
-| 5 | `BSSD` | `.bssd` | area 5 — bss |
-| 6 | `DEBUG` | `.strn` | *never* |
-| 7 | `SYM` | `.symt` | 22 × number of symbols |
-| 8 | `REL` | `.rel`&nbsp;(no directive) | total relocation bytes |
+| 0 | `SHRI` | `.shri` (seg 0) | area 0 + area 1 |
+| 1 | `PRVI` | `.prvi` (seg 1) | *never* |
+| 2 | `BSSI` | `.bssi` (seg 2) | *never* |
+| 3 | `SHRD` | `.shrd` (seg 3) | area 2 (+ area 3 if `vflags1 & 0x01`) |
+| 4 | `PRVD` | `.prvd` **and `.strn`** (both seg 4) | area 4 (+ area 3 if not) |
+| 5 | `BSSD` | `.bssd` (seg 5) | area 5 — bss |
+| 6 | `DEBUG` | **`.symt`** (seg 6) | *never* |
+| 7 | `SYM` | *(none — auto)* | 22 × number of symbols |
+| 8 | `REL` | *(none — auto)* | total relocation bytes |
 
-AS.PRG's eight directive strings sit consecutively in its DATA from
-0x0065D3: `.shri .prvi .bssi .shrd .prvd .bssd .strn .symt`. Lining
-them up against LD's nine, **the two agree on 0–5 and 7; they differ
-only in what they call 6** — `DEBUG` to the linker, `.strn` to the
-assembler. Neither calls 6 the symbol table: both put that at 7, and
-cc2 agrees, writing `22 × nsyms` into index 7 at 0x003A4C/0x003B4E and
-the relocation total into index 8 at 0x003B7A/0x00420C. **[V]**
+**Correction, from AS's `symout()` (0x0037EA) [V].** An earlier version of
+this table paired index 6 with `.strn` and index 7 with `.symt`, by lining
+AS's eight directive strings up positionally against LD's nine names. That is
+wrong — it is the very off-by-one this file warns about. `symout()` fills
+`h_seglen[i]` with the summed length of every area whose **`a_seg == i`**, and
+`initsegs()` (0x002054) assigns the segment numbers directly:
 
-So the earlier note's "AS reads index 6 as `.symt`" was reading AS's
-directive list with `.shri` omitted. Index 6 is a segment cc2 never
-emits, it is not the symbol table, and the only two readers of the
-format that ship on these disks place it between BSSD and SYM.
+* **`.strn` is segment 4**, sharing it with `.prvd` — so **strings land in
+  index 4 (PRVD)**, not index 6. There is no separate string slot.
+* **`.symt` is segment 6** — so AS's `.symt` section is exactly **index 6**,
+  the slot LD names `DEBUG`. `.symt`/DEBUG is a symbol-or-debug section, empty
+  in cc2 output, sitting between BSSD and the symbol table.
+* **Index 7 (`SYM`) has no directive.** It is the object symbol table, which
+  `symout()` writes automatically (`h_seglen[7] = symbytes`, overwriting the
+  empty seg-7 loop value), and index 8 (`REL`) likewise for the relocation
+  size. cc2 agrees, writing `22 × nsyms` into 7 (0x003A4C/0x003B4E) and the
+  relocation total into 8 (0x003B7A/0x00420C).
+
+**So index 6's name is settled three ways, and it is not the string table.**
+LD's `segname[6]` is `"DEBUG"` (0x005F84); AS emits into it with the `.symt`
+directive (segment 6); and DB counts `h.size[6]` among the in-file sections it
+adds to reach the symbol table (`symtab_off = objbase + hdrsize + … +
+h.size[6]`, 0x004D48). All three place a real segment there, between BSSD (5)
+and SYM (7). `.strn` — the strings — is index 4.
 
 **`.prvd` confirmed as index 4 from a real object.** `disk2/CRTS0.S`
 declares `errno_` and `environ_` under `.prvd`; in `disk1/CRTS0.O`
