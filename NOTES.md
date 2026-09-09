@@ -416,10 +416,21 @@ means reading cc1's writer or cc2's opcode handlers.
   constant, so any variable operand still gets correct unsigned run-time code.
   `CC1/optimizations.md` §4r.
 
-  What remains genuinely open is now just **one** emulator-bound question — the
-  `(unsigned long)short` register-vs-memory divergence (§4d rule 21 vs 27, a
-  one-run test) — plus the occurrence-unknown items (cc2 node types 3–22,
-  areas 6–10).
+- **The `(unsigned long)short` divergence is decided from the table too
+  (2026-09-09).** Rule 21 is the only short→U32 zero-extend and needs a memory
+  operand (`clr.l/move.w`); no register-operand rule zero-extends — rule 25
+  (goal 1) bare-moves, rule 27 (goal 14) `ext.l` sign-extends, nothing clears
+  the high half first. So `(unsigned long)s` is `0x0000FFFF` when `s` is in
+  memory and `0xFFFFFFFF` when the short is in a register (e.g.
+  `(unsigned long)(x+1)`) — both reachable by ordinary source. A hardware run
+  would only supply a concrete instance, not resolve a compiler unknown.
+  `CC1/optimizations.md` §4d.
+
+  So **nothing in the residue is emulator-bound any longer.** What remains is
+  purely occurrence-unknown, needing no reasoning about compiler behaviour,
+  only about which cases a given program exercises: cc2 node types 3–22 (their
+  dispatch slots exist and return; only 7 and 8 are known to occur) and header
+  areas 6–10.
 
 - **The instruction-idiom series is complete (2026-09-08).** `CC1/optimizations.md`
   §4a–§4q now documents, for every idiom in MWC output, which C construct

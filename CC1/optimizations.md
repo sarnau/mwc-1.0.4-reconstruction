@@ -434,8 +434,7 @@ sign-extended). This is **decided from the rule table** — not emulator-bound.
 The only thing a hardware run adds is a concrete instance; *which* of the two
 a given source line hits is register allocation, not a further unknown about
 the compiler. A signed `char`/`short` cast to `unsigned long` therefore
-cannot be relied on to zero-extend unless the value is in memory. It is a
-reading.
+cannot be relied on to zero-extend unless the value is in memory.
 
 ### Recognition rules
 
