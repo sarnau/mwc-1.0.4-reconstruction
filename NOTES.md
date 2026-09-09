@@ -387,6 +387,29 @@ means reading cc1's writer or cc2's opcode handlers.
 
 ## Still outstanding
 
+- **cc2 table residue resolved (2026-09-09).** The three long-standing
+  "known-set-in-the-table, purpose-unclear" items are now closed, all in
+  `CC2/cc2-tables.md`:
+  - **`optab` flag 0x10** — a vestigial **long-size tag on two-operand
+    instructions** (set on 23 of the 24 two-operand `.l` entries, `movea.l`
+    the lone exception), **never read** by cc2. Decisive check: the only
+    optab-flags read (0x00052A) tests bit 0x01; the `andi.w #$10` sites read
+    `vflags2` and `eatab`, not optab. (`0x08` = the `.b` tag, `0x02` = the
+    five data directives, equally unread.)
+  - **`eatab` bits 0x04 / 0x08** — `0x04` = `(An)+` postincrement, `0x08` =
+    `-(An)` predecrement (the standard 68000 EA classification). **Never
+    tested** — every eatab read uses only the six category masks
+    (0x01/0x02/0x10/0x20/0x40/0x80).
+  - **Header index 6** — `DEBUG` (LD) / `.symt` (AS segment 6), a
+    symbol/debug segment; **not** the string table (`.strn` is index 4,
+    shared with PRVD). Overturned an earlier "settled" note that paired 6
+    with `.strn`; caught by reading AS's `symout()`, not by matching
+    directive names. See the corrected index-6 block above.
+
+  What remains genuinely open is emulator-bound (the `(unsigned long)short`
+  register-vs-memory divergence and the U32-constant fold-sign, both one-run
+  tests) or occurrence-unknown (cc2 node types 3–22, areas 6–10).
+
 - **The instruction-idiom series is complete (2026-09-08).** `CC1/optimizations.md`
   §4a–§4q now documents, for every idiom in MWC output, which C construct
   produced it and which pass made the choice — shift signedness (`asr`/`lsr`),
@@ -623,16 +646,24 @@ compiler documentation and are worth knowing before reading it:
    |---|---|---|---|---|---|---|---|---|
    | SHRI | PRVI | BSSI | SHRD | PRVD | BSSD | DEBUG | SYM | REL |
 
-   AS.PRG's eight directives at DATA 0x0065D3 line up against it:
-   `.shri .prvi .bssi .shrd .prvd .bssd .strn .symt`.
+   AS.PRG's eight directives at DATA 0x0065D3 are
+   `.shri .prvi .bssi .shrd .prvd .bssd .strn .symt`, but AS assigns them
+   **segment numbers**, not header positions.
 
-   > The earlier claim that "AS reads index 6 as `.symt`" was **that list read
-   > with `.shri` dropped** — an off-by-one, not a genuine conflict. Lined up
-   > correctly, AS and LD agree on every position; they differ only in what
-   > they *call* index 6 (`.strn` vs DEBUG). **Both put the symbol table at 7
-   > and relocation at 8, and cc2 agrees** — it writes 22 × nsyms to index 7
-   > and the relocation total to index 8. Index 4 = PRVD is confirmed
-   > independently: `CRTS0.S`'s `.prvd` becomes type nibble 4 in `CRTS0.O`.
+   > **CORRECTED (2026-09-09):** an earlier version said AS and LD "differ
+   > only in what they *call* index 6 (`.strn` vs DEBUG)". That was itself an
+   > off-by-one — the same mistake, one layer down, from lining AS's eight
+   > directive *strings* up against LD's nine *names*. AS's `symout()`
+   > (0x0037EA) fills `h_seglen[i]` from areas whose `a_seg == i`, and
+   > `initsegs()` puts **`.strn` in segment 4** (shared with `.prvd`) and
+   > **`.symt` in segment 6**. So **index 6 = `.symt` = LD's `DEBUG`** (a
+   > symbol/debug segment), and **`.strn` (strings) is index 4 (PRVD)** with
+   > no slot of its own. Three witnesses agree slot 6 is a real segment
+   > between BSSD and SYM: LD's `segname[6]`=`"DEBUG"`, AS's `.symt` (seg 6),
+   > and DB summing `h.size[6]` to reach the symbol table (0x004D48). Index 7
+   > (`SYM`, 22 × nsyms) and 8 (`REL`) have no directive — `symout()` writes
+   > them. Index 4 = PRVD confirmed from `CRTS0.O`. Full account and the
+   > `symout()` proof in `CC2/cc2-tables.md`, "index 6 is settled".
 3. **`size | 0x19` is no longer a mystery.** It is `0x10` (pc-relative)
    `| 0x09` (ABSOLUTE), and it only parses once you know the relocation class
    is the low **nibble**, not the low 3 bits. The note here that said "do not
