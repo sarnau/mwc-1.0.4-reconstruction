@@ -152,6 +152,76 @@ shared tail. Reading the bytes after the jump gives nonsense — follow the
 jump. Selection is first-fit, but S16/U16/S32/U32 are disjoint classes so
 no ordering question arises here.
 
+### The trace, byte for byte `[V]`
+
+Everything above is reachable from the shipped bytes. Here is the full path
+for `signed >>` and `unsigned >>` — pat record → macro program → shared tail —
+so the `asr`/`lsr` split can be checked without running cc1.
+
+**The rules.** Scanning `struct pat` (0x00B19A, 14 bytes each) for the
+value-producing right-shift rules (`p_goal` 35) gives twelve records. Their
+`p_ltype` (offset +7) and `p_macro` (offset +0xA) are:
+
+| rule | `p_ltype` | left | `p_macro` | note |
+|---|---|---|---|---|
+| 480, 482 | 10 | S16 | `0x00B0E4` | right operand in memory/immediate |
+| 481, 483 | 7  | S32 | `0x00B0E4` | **same program as S16** |
+| 484 | 10 | S16 | `0x00B0E7` | count in a register (`p_rmode` 7) |
+| 485 | 7  | S32 | `0x00B0E7` | |
+| 486, 488 | 9  | U16 | `0x00B0EA` | |
+| 487, 489 | 16 | U32 | `0x00B0EA` | **same program as U16** |
+| 490 | 9  | U16 | `0x00B0EE` | count in a register |
+| 491 | 16 | U32 | `0x00B0EE` | |
+
+So the whole `asr`-vs-`lsr` decision is already made in the table: the signed
+classes point at `0x00B0E4`/`0x00B0E7`, the unsigned ones at
+`0x00B0EA`/`0x00B0EE`. (This corrects the parenthetical in the table above:
+S16 and S32 use the *identical* program — `SZSELF` in it picks `.w` vs `.l`
+from the result type — they are not "with `SZSELF`" versus "without".)
+
+**The asr program** (`0x00B0E4`, following `F4`/`F5`/`F3` jumps; `F4 JMP16` =
+`pc = 0xA91E + (lo|hi<<8)`, `F3 JMP8` = `pc = 0xA91E + n`, `F5 JBACK` =
+`pc = pc − 1 − n`):
+
+```
+0xB0E4  F4 JMP16 -> 0xAF58
+0xAF58  EF  SZSELF          size := p's type  (.w for S16, .l for S32)
+0xAF59  C9  OPC0            emit opcodetab[>> − 0x14][0] = row9 col0 = 0x3F = ASR
+0xAF5A  CD  RIGHT           operand: the shift count
+0xAF5B  D0  NREG1           operand: the result register
+0xAF5C  F3  JMP8  -> 0xA92E ── shared tail ──
+0xA92E  D8  IFBRANCH        (skips unless goal is a branch)
+0xA92F  E8  CMPOP0
+0xA930  D4  LABARG
+0xA931  DE  ENDIF
+0xA932  C8  END
+```
+
+**The lsr program** (`0x00B0EA`):
+
+```
+0xB0EA  EF  SZSELF          size := p's type
+0xB0EB  F4 JMP16 -> 0xAF6F
+0xAF6F  CA  OPC1            emit row9 col1 = 0x42 = LSR
+0xAF70  F5 JBACK n=22 -> 0xAF5B
+0xAF5B  D0  NREG1           operand: the result register
+0xAF5C  F3  JMP8  -> 0xA92E ── same shared tail as asr ──
+        …  C8 END
+```
+
+The two programs differ in exactly one emitted byte — `C9`(→0x3F asr) versus
+`CA`(→0x42 lsr) — and then merge: both reach `NREG1` at `0xAF5B` and the tail
+at `0xA92E`. This is the tail-merge in the flesh, and it is why linear reading
+fails: the byte after `CA` at `0x00AF70` is `F5` (a jump back to the asr
+program's `NREG1`), not the continuation of the lsr instruction. Follow the
+jump and the shared tail resolves; read straight through and you decode the
+asr program's operands as if they belonged to `lsr`.
+
+The register-count variants (`0x00B0E7` asr, `0x00B0EE` lsr) are the same
+story one operand over: they emit the column op then `CF` (`RREG2`, the count
+register) and `JBACK` into the identical tail.
+
+
 **3. Width comes from `SZSELF`** — the node's own type through `sizeop`
 (0x0073A8): byte-sized → opcode + 1 (`.b`), word-sized → + 0 (`.w`), anything
 else → + 2 (**`.l`**). So `asr.l`/`lsr.l` means the *result* type is 32-bit
