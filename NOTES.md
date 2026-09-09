@@ -135,7 +135,7 @@ One per binary, all read out of the binaries. Indexed from `GUIDE.md` §3a.
 | `CC2/relocating-arms.md` | **The two block-relocating arms**, the tail-merge label barrier, `delabel`'s run-coalescing, the proof that arm 4b fires on every `switch`, and `extra jump#` as a stopping criterion |
 | `CC2/tail-merging.md` | The tail-merge and jump passes |
 | `CC2/pass-scheduler.md` | Pass order, iteration, and the hex variant encoding |
-| `CC1/pattern-table.md` | The 499-rule table — the project's longest-open question |
+| `CC1/pattern-table.md` | The 499-rule instruction-selection table — the project's longest-open question, **now fully decoded** (`struct pat` all `[V]`, every field and every table attributed) |
 | `CC1/selection-determinism.md` | Why selection is first-fit |
 | `CC2/matching-mwc-output.md` | Method for matching MWC output byte-for-byte |
 
@@ -551,13 +551,19 @@ means reading cc1's writer or cc2's opcode handlers.
   > every guard behaves as transcribed, including the two 32-bit cases that
   > correctly do *not* call (add and subtract). See `emulation/README.md`.
 
-  > **The pattern table was found.** This entry used to say `match()`'s
-  > patterns "have not been pinned to an address" and that cc1 read *five*
-  > tables. Both are now superseded: the rules are **499 x 14 bytes at DATA
-  > 0xB19A**, indexed by a 56-entry table at 0xCCE4, feeding a byte-code
-  > interpreter whose 45 operations are all decoded. `match()` reads **three**
-  > tables, not five — two of the original five were a string and an immediate.
-  > See [`CC1/pattern-table.md`](CC1/pattern-table.md) and
+  > **The pattern table is found and now FULLY DECODED (2026-09-09).** This
+  > entry used to say `match()`'s patterns "have not been pinned to an address"
+  > and that cc1 read *five* tables. Both were superseded when the table was
+  > located: the rules are **499 x 14 bytes at DATA 0xB19A**, indexed by a
+  > 56-entry table at 0xCCE4, feeding a byte-code interpreter whose 45
+  > operations are all decoded. `match()` reads **three** tables, not five —
+  > two of the original five were a string and an immediate. Every `struct pat`
+  > field is now `[V]` (decoded from `matchtree()` with the read-site address
+  > for each), and the last unattributed bytes — the "three longs" between
+  > `modeclass[28]` and `rtname[]` — are settled as the macro interpreter's
+  > constant pools `icons[3]`={8,1,255} and `lcons[2]`={0xFFFF,0x80000000}
+  > (macro ops `0xE1`/`0xEE`). Nothing in the table is left unattributed. See
+  > [`CC1/pattern-table.md`](CC1/pattern-table.md) and
   > [`operator-rules.md`](operator-rules.md).
   >
   > Note also that "206 own functions" was wrong: 206 is the number of
