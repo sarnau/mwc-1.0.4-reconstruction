@@ -179,9 +179,14 @@ classes point at `0x00B0E4`/`0x00B0E7`, the unsigned ones at
 S16 and S32 use the *identical* program — `SZSELF` in it picks `.w` vs `.l`
 from the result type — they are not "with `SZSELF`" versus "without".)
 
-**The asr program** (`0x00B0E4`, following `F4`/`F5`/`F3` jumps; `F4 JMP16` =
-`pc = 0xA91E + (lo|hi<<8)`, `F3 JMP8` = `pc = 0xA91E + n`, `F5 JBACK` =
-`pc = pc − 1 − n`):
+**The asr program** (`0x00B0E4`, following `F4`/`F5`/`F3` jumps). The jump
+arithmetic is read straight out of `macro()` in `CC1/text2.asm` — `F4 JMP16`
+(arm at `0x0026BC`) = `pc := 0xA91E + (lo|hi<<8)`; `F3 JMP8` (`0x002688`) =
+`pc := 0xA91E + n`; `F5 JBACK` (`0x0026A4`) = **`pc := (address of the F5
+byte) − n`**. (The arm computes `pc − 1 − n`, but the fetch loop at
+`0x002628` has already advanced `pc` one byte past the `F5` opcode, so it
+resolves to *F5-address − n*, one byte lower than a naive `A+1−n` reading —
+see the note below.)
 
 ```
 0xB0E4  F4 JMP16 -> 0xAF58
@@ -203,19 +208,31 @@ from the result type — they are not "with `SZSELF`" versus "without".)
 0xB0EA  EF  SZSELF          size := p's type
 0xB0EB  F4 JMP16 -> 0xAF6F
 0xAF6F  CA  OPC1            emit row9 col1 = 0x42 = LSR
-0xAF70  F5 JBACK n=22 -> 0xAF5B
-0xAF5B  D0  NREG1           operand: the result register
+0xAF70  F5 JBACK n=22 -> 0xAF5A   (0xAF70 − 0x16)
+0xAF5A  CD  RIGHT           operand: the shift count   ┐ rejoins the asr
+0xAF5B  D0  NREG1           operand: the result register┘ program here
 0xAF5C  F3  JMP8  -> 0xA92E ── same shared tail as asr ──
         …  C8 END
 ```
 
 The two programs differ in exactly one emitted byte — `C9`(→0x3F asr) versus
-`CA`(→0x42 lsr) — and then merge: both reach `NREG1` at `0xAF5B` and the tail
-at `0xA92E`. This is the tail-merge in the flesh, and it is why linear reading
-fails: the byte after `CA` at `0x00AF70` is `F5` (a jump back to the asr
-program's `NREG1`), not the continuation of the lsr instruction. Follow the
-jump and the shared tail resolves; read straight through and you decode the
-asr program's operands as if they belonged to `lsr`.
+`CA`(→0x42 lsr). The lsr program emits its opcode at `0xAF6F` and then
+`F5`-jumps **back into the asr program at `RIGHT` (`0xAF5A`)**, so both paths
+emit the same shift-count and destination operands and fall through the same
+tail at `0xA92E`. This is the tail-merge in the flesh, and it is why linear
+reading fails: the byte after `CA` at `0x00AF70` is `F5` (the jump back), not
+the continuation of the lsr instruction — read straight through and you would
+decode the asr program's operands as if they belonged to `lsr`, or (getting
+the `F5` target off by one) drop the shift-count operand entirely.
+
+> **Verified against `CC1/text2.asm`.** TEXT ends at `0x00A072`
+> (`unlk a6 / rts`) and the DATA base is `0x00A074`, so every address in
+> these traces (`0xA91E` pool, `0xAF..`/`0xB0..` programs, `0xD120`
+> opcodetab) is data, and the interpreter that walks them is the code above.
+> The dispatch is confirmed too: `0x002668` does `op − 0xC9`, bounds it with
+> `cmpi.w #$2c` (45 ops) and indexes the table at `0x00A2A0`. This
+> cross-check corrected an earlier `F5`-target off-by-one in the lsr trace
+> (it had landed on `NREG1`, silently dropping `RIGHT`).
 
 The register-count variants (`0x00B0E7` asr, `0x00B0EE` lsr) are the same
 story one operand over: they emit the column op then `CF` (`RREG2`, the count
