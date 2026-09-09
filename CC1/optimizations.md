@@ -183,11 +183,12 @@ see `swap/clr.w/swap` followed by `asr.l`, the source operand was unsigned
   then `O_RSH` with the field's signed type → `lsl` then **asr**. An unsigned
   field is `O_RSH` by the offset then `O_AND` with the mask → **lsr** then
   `and`.
-* **cc1's constant folder** (`foldconst`, 0x0098xx region) does `lv >>= rv`
-  on a `long` — **always arithmetic**. `grabnval` zero-extends U8/U16
+* **cc1's constant folder** (`foldconst`, 0x00165E) does `lv >>= rv` on a
+  `long` — **always arithmetic (ASR)**. `grabnval` zero-extends U8/U16
   constants first, so 16-bit unsigned folds come out right; a **U32 constant
-  with bit 31 set folds arithmetically**, which is wrong. *(Read from the
-  transcription; not tested on hardware.)*
+  with bit 31 set folds arithmetically**, i.e. with signed semantics
+  — see §4r, which settles that both folders are type-blind. *(Decided from
+  the fold code, not emulator-bound.)*
 * **cpp's `#if`** (`CPP/optimizations.md`): `>>` is `asr` on 16-bit signed.
 
 **`unsigned char >> n` is `lsr`** — resolved. cc0 promotes `unsigned char`
@@ -275,11 +276,11 @@ first letter is its signedness.**
   or `clr.l`/`move.w` says so.
 * `swap` immediately after a divide ⇒ `%`, not `/`.
 * **Constant folding** goes through 32-bit *signed* arithmetic in both front
-  ends — cc0's `fold()` calls the libc helpers at 0x0098AA/0x009924, cc1's
-  `foldconst` does `lv / rv` on `long`s — after `grabnval` zero-extends U8/U16
-  constants. So unsigned 16-bit constant divides fold correctly; a **U32
-  constant with bit 31 set folds as negative**. *(Read from the
-  transcriptions; not tested on hardware.)*
+  ends — cc0's `fold()` calls the **signed** libc helpers `ldiv_`/`lmod`
+  (0x0098AA/0x009924), cc1's `foldconst` calls the signed divide at 0x0096D4
+  — after `grabnval` zero-extends U8/U16 constants. So unsigned 16-bit
+  constant divides fold correctly; an unsigned **32-bit** constant divide
+  folds with signed semantics (§4r). *(Decided from the fold code.)*
 
 **Resolved:** cc0 promotes `unsigned char` to `uint` (U16), so `uc / n`
 reaches these rules as U16 and is **`divu`**; plain `char` promotes to `int`
@@ -1327,6 +1328,49 @@ table order is not the source order.
   (or an `if` chain — they compile the same).
 * the dispatch table is always in `.shrd`; its order is **ascending by key**,
   not source order.
+
+## 4r. Constant folding is type-blind — unsigned constants fold as signed
+
+Both constant folders — cc0's `fold()` (0x0041A2) and cc1's `foldconst()`
+(0x00165E) — **compute in signed 32-bit `long` and never consult the
+operands' signedness.** Neither takes a type/sign argument; each reads the
+two constant values and applies one fixed operation:
+
+    /  %  *   -> the SIGNED libc helpers  (cc0: ldiv_ lmod lmul at
+                 0x0098AA/0x009924/0x0098EE; cc1: 0x0096D4 etc. — the divide
+                 at 0x0096D4 negates both operands to |x| then corrects the
+                 sign, which is a signed divide, not an unsigned one)
+    >>       -> arithmetic (ASR): `lv >>= (short)rv`
+    > >= <= < -> signed `long` comparison
+
+**So a fully-constant subexpression that is unsigned in the source folds with
+signed semantics for the seven sign-sensitive operators** `/ % >> > >= <= <`.
+The others — `+ - * & | ^ << == !=` — give the same bits either way, so they
+are unaffected. Worked examples (all fold at compile time):
+
+| source constant expression | folds to | unsigned answer |
+|---|---|---|
+| `0x80000000UL / 2` | `0xC0000000` | `0x40000000` |
+| `0x80000000UL >> 1` | `0xC0000000` | `0x40000000` |
+| `0xFFFFFFFFUL % 10` | `0xFFFFFFFF` (−1) | `5` |
+| `0xFFFFFFFFUL > 1` | `0` (false) | `1` (true) |
+
+**Scope — narrow, and decidable without running anything.** The fold fires
+only when *both* operands are constants (`grabnval` requires `N_ICON`/
+`N_LCON`). A variable operand never folds; it goes through `cvttab` and gets
+correct unsigned run-time code — `x / 2U` is a real `lsr`/`divu` (§4a/§4b),
+`x > 0x80000000U` a real unsigned `bhi` (§4l). Only a constant-÷-constant (or
+shift/compare) whose intended type is unsigned is wrong, and only in the top
+half of the 32-bit range (16-bit unsigned constants are zero-extended by
+`grabnval` first, so they fold correctly).
+
+This was previously flagged "not tested on hardware / emulator-bound." It is
+neither: the fold code is transcribed, the shift is literally `>>` on a signed
+`long` (ASR), the comparisons are signed C, and the divide helper at 0x0096D4
+provably sign-corrects. No branch on the unsigned-type flag exists in either
+folder. Whether the original K&R front end *intended* value-preserving
+constant folding is a separate question this does not answer; what the code
+does is type-blind signed folding.
 
 ## 5. Canonicalisation — `simpl` arms
 
