@@ -61,12 +61,32 @@ Entry layout **[V]**:
 | +4 | 2 | **class**, 1..24, the index into the 24-entry encoder dispatch at 0x00700C |
 
 Bits 0x02, 0x08 and 0x10 of the low flag byte are **never read by cc2**
-**[V]** — the flags byte has exactly one read site, 0x00052A, and it tests
-only bit 0x01. Their distribution correlates with `.b` (0x08, 24/24), `.l`
-(0x10, 23/29) and the five data directives (0x02, 5/5) — an observation,
-not a decoded meaning. Quantified in § LOW-2 below, which also records that
-this section's "only in the two-operand groups" qualifier on 0x10 is nearly
-right but not exact: `movea.l` is two-operand and still lacks the bit.
+**[V]** — the flags byte has exactly one read site, 0x00052A, testing only
+bit 0x01. This was verified decisively for 0x10: the three `andi.w #$10`
+sites elsewhere in cc2 read **vflags2** (0x001776, base 0x7D45, the variant
+byte) and **eatab** (0x00248C and 0x002616, base 0x753E, the addressing-mode
+table) — *not* `optab` (base 0x7262). No instruction anywhere tests bit 0x10
+of an optab entry.
+
+**What 0x10 marks (distribution, since it is never read):** it is a
+**long-size tag on two-operand instructions.** It is set on **23 of the 24
+two-operand `.l` entries** — `add.l addi.l adda.l addq.l sub.l subi.l suba.l
+subq.l cmp.l cmpi.l cmpa.l move.l and.l andi.l or.l ori.l eor.l eori.l lsl.l
+asr.l lsr.l roxl.l roxr.l` — and clear on every word/byte form and on the
+long *one*-operand forms (`clr.l tst.l neg.l ext.l`). **The sole exception is
+`movea.l` (op 0x29), which is two-operand `.l` yet lacks the bit** although
+its sibling `adda.l` (op 0x08) carries it. That one hand-set irregularity is
+the tell: 0x10 was maintained by hand, not derived mechanically from the
+size, and one entry was missed. Like the two dead `stats()` counters and the
+dead extended opcodes, it is **leftover table structure cc2 inherited and
+does not consume** — cc2 takes operation size from `t_word` (which already
+encodes it) and from the operand, never from this bit. `0x08` is the matching
+`.b` tag (24/24) and `0x02` marks the five data directives (5/5); both are
+equally unread. (§ LOW-2 gives the full per-mnemonic distribution over all
+29 `.l` mnemonics — 23 carry 0x10, and the six without are `movea.l` plus the
+five one-operand forms `neg.l not.l clr.l tst.l ext.l`. Restricting to the
+*two-operand* subset, as here, leaves `movea.l` as the single exception,
+which is the sharper statement of the same data.)
 
 > **Hypothesis withdrawn.** This said they were "most likely consumed by
 > another tool built from the same table". AS.PRG was then read, and the
