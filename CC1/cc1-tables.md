@@ -1713,7 +1713,9 @@ names most of the space:
 | `0x08` | `adda.l` | `doswitch` `0x005180` (`#table,a0`) |
 | `0x09` | add, word form, to an address register | `doswitch` `0x00529C` (`#4,a0`) |
 | `0x18` | `cmp` | `doswitch` `0x005072`, `0x0052B4` |
-| `0x2C` | `and` (word base of `and.w`/`.b`/`.l`, `0x2C`–`0x2E`) | divide-widen `/` rule 2, `0x00AF78` (`CC1/optimizations.md` §4b) |
+| `0x2A` | `and` (word base; `and.w`/`.b`/`.l` = `0x2A`/`0x2B`/`0x2C`) — opcodetab op 0x19 `&` col0 | `unsigned char` widen conv rule 17, `0x00AFC1` (`CC1/optimizations.md` §4d); `and.l` (`0x2C`) is the divide-widen `and.l #$FFFF`, `/` rule 2 `0x00AF78` (§4b) |
+| `0x30` | `or` (word base) — opcodetab op 0x1A col0 | § op tables |
+| `0x36` | `eor`/`xor` (word base) — opcodetab op 0x1B col0 | § op tables |
 | `0x21`/`0x23` | `move.w` / `move.l` | `doswitch` `0x005258`; `pushargs` `0x0072DA`, `0x00732A`; `outcall` `0x00711C` |
 | `0x27`/`0x29` | `movea.w` / `movea.l` | `doswitch` `0x005162`, `0x005198`, `0x00524C` |
 | `0x3C` | shift left | §5.1; `doswitch` `0x005150` |

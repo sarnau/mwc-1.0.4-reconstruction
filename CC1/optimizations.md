@@ -552,9 +552,11 @@ not mean the value was already long.
 | either | address register | 23, 26 | zero-extend in a *scratch data register* by one of the two above, then `move.l dX,aN` — because `movea.w` would sign-extend |
 | **dividend of `/` or `%` only** | (operator) | `/` r2, `%` r2 | **`and.l #$FFFF,dN`** |
 
-Scanned across all 499 rules: **`and.l #$FFFF` (`LCON1`) occurs in exactly
-two — `/` rule 2 and `%` rule 2.** `swap/clr.w/swap` occurs in 51 rules and
-`clr.l`+`move` in 20. So **`and.l #$FFFF` in MWC output means "unsigned
+Scanned across all 499 rules (walking each rule's reachable macro program,
+F5 = `A − n`): **`and.l #$FFFF` (pool byte `0x2C` = `and.l` + `LCON1` =
+`lcons[0]` = `0x0000FFFF`) occurs in exactly two — `/` rule 2 (pat 362) and
+`%` rule 2 (pat 365).** `swap/clr.w/swap` occurs in 18 rules and `clr.l`+`move`
+in 9. So **`and.l #$FFFF` in MWC output means "unsigned
 16-bit dividend about to be `divu`'d"** and nothing else; every other
 unsigned widening is one of the other two. (Why the divide rules differ is
 not decidable from the table — same 6 bytes, `and.l #imm` is 4 cycles slower
@@ -600,6 +602,40 @@ The only thing a hardware run adds is a concrete instance; *which* of the two
 a given source line hits is register allocation, not a further unknown about
 the compiler. A signed `char`/`short` cast to `unsigned long` therefore
 cannot be relied on to zero-extend unless the value is in memory.
+
+### Verified, byte for byte `[V]`
+
+`ruleindex[45]` (`Cast`, op 0x41) and `[46]` (`Conversion`, op 0x42) both point
+at pat #379 with count **73** — one shared block, cast and implicit conversion
+indistinguishable. Disassembling conversion rules 14–35 (pat #393–414) confirms
+every row of the tables above:
+
+| rule | pat | disassembled | claim |
+|---|---|---|---|
+| 14 | 393 | `move.b LEFT / ext.w` | S8 mem → word ✓ |
+| 15 | 394 | `clr.w / move.b LEFT` | U8 mem → word ✓ |
+| 16 | 395 | `ext.w` | S8 reg → word ✓ |
+| 17 | 396 | `and.w #255` (`0x2A`+`ICON3`=`icons[2]`=`0xFF`) | U8 reg → word ✓ |
+| 18 | 397 | `move.b / ext.w / ext.l` | S8 → 32 ✓ |
+| 19 | 398 | `clr.l / move.b LEFT` | U8 → 32 ✓ |
+| 20, 25 | 399, 404 | `move.w LEFT` into An, **no ext** | S16 → An (movea.w in hw) ✓ |
+| 21 | 400 | type **U32**, lmode 20, `clr.l / move.w LEFT` | the memory-only zero-extend ✓ |
+| 22 | 401 | `move.w LEFT / ext.l` | S16 mem → 32 ✓ |
+| 23, 26 | 402, 405 | zero-extend in `LREG2` scratch, then `move.l LREG2` into An | U16 → An ✓ |
+| 24 | 403 | `clr.l / move.w LEFT` | U16 mem → 32 ✓ |
+| 27 | 406 | `ext.l` (goal 14, reg) | S16 reg → 32, **sign-extend** ✓ |
+| 28 | 407 | `swap / clr.w / swap` | U16 reg → 32 ✓ |
+| 29 | 408 | `move.w MOD2 LEFT` | narrow 32 → 16 (memory) ✓ |
+| 31 | 410 | `IFBRANCH / tst.w` | narrow in branch context ✓ |
+| 34 | 413 | `ext.w` | cast to `char` ✓ |
+| 35 | 414 | `and.w #255` | cast to `unsigned char` ✓ |
+
+The defect is confirmed structurally: rule 21 (the sole S16→U32 zero-extend) is
+`p_lmode` 20 (memory) and sits at pat 400, ahead of rule 22 (pat 401); the only
+register-operand S16 rules reachable for `goal` 14 are rule 27 (`ext.l`,
+sign-extend) with nothing clearing the high half before it. A register-resident
+signed short cast to `unsigned long` therefore hits `ext.l` and sign-extends.
+
 
 ### Recognition rules
 
