@@ -260,6 +260,41 @@ but it means **`lsr.l` never appears for a widened `unsigned short`.** If you
 see `swap/clr.w/swap` followed by `asr.l`, the source operand was unsigned
 16-bit despite the arithmetic shift.
 
+**Verified, byte for byte `[V]`.** Rules 12–15 are pat records 492–495
+(`p_goal` 36, `p_type` 1, 16-bit left operand), `p_macro` `0xB0F3`/`0xB0F9`
+(S16 mem/reg count) and `0xB100`/`0xB107` (U16 mem/reg count). The sign-extend
+program and the zero-extend program with `F5` targets computed as
+*(F5 address) − n* (verified against `CC1/text2.asm`, §4a trace):
+
+```
+rule 12  S16  @0xB0F3          rule 14  U16  @0xB100
+  0xB0F3  70  ext.l  NREG1        0xB100  72  swap   NREG1
+  0xB0F4  D0  NREG1               0xB101  D0  NREG1
+  0xB0F5  EF  SZSELF              0xB102  51  clr(.w) NREG1
+  0xB0F6  F4 -> 0xAF0A            0xB103  D0  NREG1
+  0xAF0A  C9  OPC0  -> asr        0xB104  72  swap
+  0xAF0B  CD  RIGHT (count)       0xB105  F5 n=17 -> 0xB0F4  (0xB105−0x11)
+  0xAF0C  D0  NREG1               0xB0F4  D0  NREG1   ← operand of the 3rd swap
+  0xAF0D  C8  END                 0xB0F5  EF  SZSELF  ── rejoins rule 12 ──
+                                  0xB0F6  F4 -> 0xAF0A  →  asr.l, RIGHT, END
+```
+
+Two details the trace pins down. First, the `F5` at `0xB105` lands on
+`0xB0F4` — the `NREG1` that in rule 12 is `ext.l`'s operand — and there it
+serves as the **third `swap`'s** operand before the two programs merge into
+the shared `SZSELF`/`asr.l` tail. (With the naive `A+1−n` reading it would
+land on `SZSELF` at `0xB0F5`, leaving the third `swap` operandless — the same
+off-by-one the §4a `asr`/`lsr` trace corrects.) Second, `SZSELF` sees the
+node's own type, `p_type` 1 = 32-bit, so the emitted shift is `asr.l` in both
+programs — the unsigned one included.
+
+Three machine-opcode numbers fall out and extend the number space in
+`CC1/cc1-tables.md` §12.3: **`0x70` = `ext`** (fixed `.l`, ≥ 0x57 so not
+size-adjusted), **`0x72` = `swap`** (likewise fixed), and **`0x51` = `clr`**
+(word base of the `clr.w`/`.b`/`.l` triple `0x51`–`0x53`, sitting just below
+`0x54` = `tst.w`).
+
+
 ### Where else a right shift comes from
 
 * **Strength reduction** (`§4`): `x / 2ⁿ` → `>>` **only when unsigned**, so

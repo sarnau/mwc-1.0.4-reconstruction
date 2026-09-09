@@ -1716,12 +1716,15 @@ names most of the space:
 | `0x21`/`0x23` | `move.w` / `move.l` | `doswitch` `0x005258`; `pushargs` `0x0072DA`, `0x00732A`; `outcall` `0x00711C` |
 | `0x27`/`0x29` | `movea.w` / `movea.l` | `doswitch` `0x005162`, `0x005198`, `0x00524C` |
 | `0x3C` | shift left | §5.1; `doswitch` `0x005150` |
+| `0x51` | `clr` (word base of `clr.w`/`.b`/`.l`, `0x51`–`0x53`) | shift-widen rule 14, `0x00B102` (`CC1/optimizations.md` §4a) |
 | `0x54` | `tst` (word form; last sizeable base) | `doswitch` `0x005060` |
 | `0x57`–`0x60` | the ten `Bcc`, in opname order | §5.1 |
 | `0x61` | branch to a label | `emitjump` `0x004FEC` |
 | `0x62` | `jmp <ea>` | `doswitch` `0x00513E`, `0x0052EE` |
 | `0x64` | `jsr <ea>` — the native call | `0x007222` |
 | `0x69` | `lea` | `adjstack` `0x007202` |
+| `0x70` | `ext` (fixed `.l`; ≥ 0x57, not size-adjusted) | shift-widen rule 12, `0x00B0F3` (§4a) |
+| `0x72` | `swap` (fixed) | shift-widen rule 14, `0x00B100`/`0x00B104` (§4a) |
 | `0x73` | `.byte` | `doabsinit` `0x005AEE`; `doinit` `0x005BB8` |
 | `0x74` | `.word` | `doswitch` `0x00534C`; `putinitval` `0x005C50` |
 | `0x74` | **also** the alien call | `outcall` `0x0070EE` |
